@@ -23,16 +23,18 @@ h2 { color: var(--text-strong); font-size: clamp(1.8rem, 3.4vw, 3rem); font-weig
 .selected-time-panel p, .selected-time-panel small { display: block; color: var(--text-soft); font-size: .82rem; font-weight: 700; }
 .selected-time-panel strong { display: block; margin: 15px 0 9px; color: var(--text-strong); font-size: clamp(3.1rem, 7vw, 5.8rem); font-variant-numeric: tabular-nums; font-weight: 900; letter-spacing: -.08em; line-height: .84; }
 
-.birthday-card { width: min(100%, 530px); margin-top: 28px; padding: 22px; color: var(--paper); background: var(--text-strong); }
-.birthday-heading { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: start; }
+.birthday-card { display: grid; grid-template-columns: minmax(0, 1fr) 128px; width: min(100%, 530px); min-height: 190px; margin-top: 28px; scroll-margin-top: 96px; color: var(--paper); background: var(--ink); }
+.birthday-content { min-width: 0; padding: 22px; }
+.birthday-heading { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; align-items: start; }
 .birthday-icon { display: grid; width: 34px; height: 34px; place-items: center; color: var(--text-strong); background: var(--accent); }
 .birthday-card .eyebrow { margin-bottom: 6px; color: color-mix(in srgb, var(--paper), transparent 38%); font-size: .61rem; }
 .birthday-card h2 { color: var(--paper); font-size: clamp(1.35rem, 2.6vw, 1.85rem); letter-spacing: -.055em; }
-.birthday-date { color: var(--accent); font-size: .75rem; font-variant-numeric: tabular-nums; font-weight: 850; white-space: nowrap; }
+.birthday-date { display: block; margin-top: 9px; color: var(--accent); font-size: .75rem; font-variant-numeric: tabular-nums; font-weight: 850; letter-spacing: .04em; }
 .countdown { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 24px; padding-top: 15px; border-top: 1px solid color-mix(in srgb, var(--paper), transparent 78%); }
 .countdown strong, .countdown span { display: block; font-variant-numeric: tabular-nums; }
 .countdown strong { color: var(--paper); font-size: clamp(1.6rem, 4vw, 2.5rem); font-weight: 900; letter-spacing: -.08em; line-height: .9; }
 .countdown span { margin-top: 7px; color: color-mix(in srgb, var(--paper), transparent 38%); font-size: .63rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.birthday-photo { width: 100%; height: 100%; min-height: 190px; object-fit: cover; object-position: center top; filter: saturate(.92) contrast(1.04); }
 
 .globe-panel { position: relative; min-height: clamp(520px, 54vw, 720px); overflow: hidden; background: var(--ink); }
 .world-globe-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
@@ -69,4 +71,4 @@ meter::-moz-meter-bar { background: var(--accent); }
 .zone-card::after { position: absolute; right: -8px; bottom: -24px; color: color-mix(in srgb, currentColor, transparent 88%); content: attr(data-zone); font-size: 4rem; font-weight: 950; letter-spacing: -.1em; }
 
 @media (max-width: 980px) { .topbar { grid-template-columns: 1fr auto 44px; } .topbar-time { display: none; } .globe-hero, .world-times { grid-template-columns: 1fr; } .globe-hero { min-height: auto; } .globe-panel { min-height: min(110vw, 650px); order: -1; } .globe-live-chip { display: block; } .section-heading { position: static; } .zone-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 620px) { .app-shell { width: min(100% - 28px, 1440px); } .topbar { gap: 14px; min-height: 64px; } .topbar-nav { display: none; } .brand { font-size: 1rem; } h1 { font-size: clamp(3.55rem, 17.5vw, 5.8rem); } .globe-hero { padding-top: 42px; padding-bottom: 48px; } .birthday-card { padding: 18px; } .birthday-heading { grid-template-columns: 30px 1fr; } .birthday-date { grid-column: 2; } .countdown { gap: 5px; } .countdown strong { font-size: 1.55rem; } .globe-hint { left: 12px; bottom: 12px; max-width: calc(100% - 24px); } .rhythm-strip { grid-template-columns: 1fr; } .metric-card { border-right: 0; border-bottom: 1px solid var(--border); } .metric-card:last-child { border-bottom: 0; } .world-times { gap: 26px; padding: 52px 0; } .zone-grid { grid-template-columns: 1fr; } .zone-card { min-height: 150px; } }
+@media (max-width: 620px) { .app-shell { width: min(100% - 28px, 1440px); } .topbar { gap: 14px; min-height: 64px; } .topbar-nav { display: none; } .brand { font-size: 1rem; } h1 { font-size: clamp(3.55rem, 17.5vw, 5.8rem); } .globe-hero { padding-top: 42px; padding-bottom: 48px; } .birthday-card { grid-template-columns: minmax(0, 1fr) 112px; min-height: 182px; } .birthday-content { padding: 18px; } .birthday-heading { grid-template-columns: 30px minmax(0, 1fr); } .birthday-icon { width: 30px; height: 30px; } .birthday-card h2 { font-size: 1.22rem; } .countdown { gap: 5px; margin-top: 18px; } .countdown strong { font-size: 1.4rem; } .countdown span { font-size: .56rem; } .birthday-photo { min-height: 182px; } .globe-hint { left: 12px; bottom: 12px; max-width: calc(100% - 24px); } .rhythm-strip { grid-template-columns: 1fr; } .metric-card { border-right: 0; border-bottom: 1px solid var(--border); } .metric-card:last-child { border-bottom: 0; } .world-times { gap: 26px; padding: 52px 0; } .zone-grid { grid-template-columns: 1fr; } .zone-card { min-height: 150px; } }

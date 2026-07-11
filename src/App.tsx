@@ -148,16 +148,22 @@ function App() {
           </div>
 
           <article className="birthday-card" id="urodziny" aria-label="Odliczanie do urodzin Mikołaja Płachty">
-            <div className="birthday-heading">
-              <span className="birthday-icon" aria-hidden="true"><CakeSlice size={18} /></span>
-              <div><p className="eyebrow">data do zapamiętania</p><h2>Urodziny Mikołaja Płachty</h2></div>
-              <span className="birthday-date">21.07.{birthdayCountdown.targetYear}</span>
+            <div className="birthday-content">
+              <div className="birthday-heading">
+                <span className="birthday-icon" aria-hidden="true"><CakeSlice size={18} /></span>
+                <div>
+                  <p className="eyebrow">data do zapamiętania</p>
+                  <h2>Urodziny Mikołaja Płachty</h2>
+                  <span className="birthday-date">21.07.{birthdayCountdown.targetYear}</span>
+                </div>
+              </div>
+              <div className="countdown" aria-live="polite">
+                {[['dni', birthdayCountdown.days], ['godz.', birthdayCountdown.hours], ['min.', birthdayCountdown.minutes], ['sek.', birthdayCountdown.seconds]].map(([label, value]) => (
+                  <div key={label as string}><strong>{String(value).padStart(2, '0')}</strong><span>{label}</span></div>
+                ))}
+              </div>
             </div>
-            <div className="countdown" aria-live="polite">
-              {[['dni', birthdayCountdown.days], ['godz.', birthdayCountdown.hours], ['min.', birthdayCountdown.minutes], ['sek.', birthdayCountdown.seconds]].map(([label, value]) => (
-                <div key={label as string}><strong>{String(value).padStart(2, '0')}</strong><span>{label}</span></div>
-              ))}
-            </div>
+            <img className="birthday-photo" src="/mikolaj-plachta.png" alt="Mikołaj Płachta" />
           </article>
         </div>
 
