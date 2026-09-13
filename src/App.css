@@ -68,6 +68,7 @@ input[type='date'] { width: 100%; min-width: 0; border: 0; outline: 0; color: va
 .availability-state strong { display: block; margin: 3px 0; color: var(--ink); font-size: 1rem; }
 .availability-state small { font-size: .69rem; letter-spacing: 0; text-transform: none; }
 .state-arrow { color: var(--coral); }
+.state-link { display: grid; place-items: center; color: var(--coral); text-decoration: none; }
 .steps-section { padding-bottom: 95px; }
 .steps-heading { display: grid; grid-template-columns: minmax(250px, .8fr) minmax(250px, .55fr); gap: 40px; align-items: end; }
 .steps-heading p { margin: 0 0 3px; }
