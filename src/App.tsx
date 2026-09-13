@@ -1,195 +1,85 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, CakeSlice, Crosshair, MapPinned, Moon, Sparkles, Sun } from 'lucide-react'
-import tzLookup from 'tz-lookup'
+import { useState } from 'react'
+import { ArrowUpRight, CalendarDays, Check, ChevronRight, ExternalLink, Info, MapPin, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
 import './App.css'
-import { WorldGlobe } from './WorldGlobe'
-import type { GlobeCity, GlobeSelection } from './WorldGlobe'
 
-const zones: GlobeCity[] = [
-  { city: 'Warszawa', zone: 'Europe/Warsaw', code: 'PL', lat: 52.2297, lon: 21.0122 },
-  { city: 'Londyn', zone: 'Europe/London', code: 'UK', lat: 51.5072, lon: -0.1276 },
-  { city: 'Nowy Jork', zone: 'America/New_York', code: 'NY', lat: 40.7128, lon: -74.006 },
-  { city: 'Tokio', zone: 'Asia/Tokyo', code: 'JP', lat: 35.6762, lon: 139.6503 },
-  { city: 'Sydney', zone: 'Australia/Sydney', code: 'AU', lat: -33.8688, lon: 151.2093 },
-  { city: 'Reykjavik', zone: 'Atlantic/Reykjavik', code: 'IS', lat: 64.1466, lon: -21.9426 },
-  { city: 'Kair', zone: 'Africa/Cairo', code: 'EG', lat: 30.0444, lon: 31.2357 },
-  { city: 'Rio de Janeiro', zone: 'America/Sao_Paulo', code: 'BR', lat: -22.9068, lon: -43.1729 },
+const PORTAL_URL = 'https://info-kierowca.pl/'
+const WORD_INFO_URL = 'https://www.zgora.wordy.pl/PL/3235/ZAPISY_NA_EGZAMIN/'
+
+const categories = [
+  { value: 'B', label: 'B', description: 'samochód osobowy' },
+  { value: 'B+E', label: 'B+E', description: 'zespół pojazdów' },
+  { value: 'A', label: 'A', description: 'motocykl' },
+  { value: 'C', label: 'C', description: 'pojazd ciężarowy' },
 ]
 
-type Theme = 'light' | 'dark'
-
-function formatTime(date: Date, timeZone = 'Europe/Warsaw') {
-  return new Intl.DateTimeFormat('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone }).format(date)
+function todayValue() {
+  const today = new Date()
+  const offset = today.getTimezoneOffset() * 60_000
+  return new Date(today.getTime() - offset).toISOString().slice(0, 10)
 }
 
-function formatDate(date: Date, timeZone = 'Europe/Warsaw') {
-  return new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone }).format(date)
-}
-
-function getZoneLabel(date: Date, timeZone: string) {
-  return new Intl.DateTimeFormat('pl-PL', { timeZone, timeZoneName: 'short' })
-    .formatToParts(date)
-    .find((part) => part.type === 'timeZoneName')?.value
-}
-
-function getTheme(): Theme {
-  const savedTheme = window.localStorage.getItem('zegarek-theme')
-  if (savedTheme === 'light' || savedTheme === 'dark') return savedTheme
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
-function getBirthdayCountdown(date: Date) {
-  const warsawYear = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric' }).format(date))
-  let target = new Date(`${warsawYear}-07-21T00:00:00+02:00`)
-  if (date.getTime() >= target.getTime()) target = new Date(`${warsawYear + 1}-07-21T00:00:00+02:00`)
-
-  const totalSeconds = Math.max(0, Math.floor((target.getTime() - date.getTime()) / 1000))
-  return {
-    days: Math.floor(totalSeconds / 86_400),
-    hours: Math.floor((totalSeconds % 86_400) / 3_600),
-    minutes: Math.floor((totalSeconds % 3_600) / 60),
-    seconds: totalSeconds % 60,
-    targetYear: target.getFullYear(),
-  }
-}
-
-function distanceKm(from: { lat: number; lon: number }, to: { lat: number; lon: number }) {
-  const radius = 6371
-  const fromLat = (from.lat * Math.PI) / 180
-  const toLat = (to.lat * Math.PI) / 180
-  const deltaLat = ((to.lat - from.lat) * Math.PI) / 180
-  const deltaLon = ((to.lon - from.lon) * Math.PI) / 180
-  const a = Math.sin(deltaLat / 2) ** 2 + Math.cos(fromLat) * Math.cos(toLat) * Math.sin(deltaLon / 2) ** 2
-  return radius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-}
-
-function nearestCity(lat: number, lon: number) {
-  return zones.reduce((best, city) => {
-    const distance = distanceKm({ lat, lon }, city)
-    return distance < best.distance ? { city, distance } : best
-  }, { city: zones[0], distance: Number.POSITIVE_INFINITY })
-}
-
-function selectionFromCity(city: GlobeCity): GlobeSelection {
-  return { code: city.code, label: city.city, lat: city.lat, lon: city.lon, nearestCity: city.city, zone: city.zone }
-}
-
-function coordinatesLabel(lat: number, lon: number) {
-  const ns = lat >= 0 ? 'N' : 'S'
-  const ew = lon >= 0 ? 'E' : 'W'
-  return `${Math.abs(lat).toFixed(1)}°${ns}, ${Math.abs(lon).toFixed(1)}°${ew}`
+function formatDate(value: string) {
+  if (!value) return 'wybierz datę'
+  return new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${value}T12:00:00`))
 }
 
 function App() {
-  const [now, setNow] = useState(() => new Date())
-  const [theme, setTheme] = useState<Theme>(getTheme)
-  const [selection, setSelection] = useState<GlobeSelection>(() => selectionFromCity(zones[0]))
-
-  useEffect(() => {
-    const tick = window.setInterval(() => setNow(new Date()), 250)
-    return () => window.clearInterval(tick)
-  }, [])
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    window.localStorage.setItem('zegarek-theme', theme)
-  }, [theme])
-
-  const resolveSelection = useCallback((lat: number, lon: number): GlobeSelection => {
-    const nearest = nearestCity(lat, lon)
-    let zone = 'Etc/UTC'
-    try { zone = tzLookup(lat, lon) } catch { zone = 'Etc/UTC' }
-    return { code: 'GPS', label: coordinatesLabel(lat, lon), lat, lon, nearestCity: nearest.city.city, zone }
-  }, [])
-
-  const dayStats = useMemo(() => {
-    const start = new Date(now)
-    start.setHours(0, 0, 0, 0)
-    const end = new Date(start)
-    end.setDate(end.getDate() + 1)
-    const elapsed = now.getTime() - start.getTime()
-    const dayLength = end.getTime() - start.getTime()
-    const day = Math.min(100, Math.max(0, (elapsed / dayLength) * 100))
-    const weekDay = (now.getDay() + 6) % 7
-    const week = ((weekDay * dayLength + elapsed) / (7 * dayLength)) * 100
-    const yearStart = new Date(now.getFullYear(), 0, 1)
-    const yearEnd = new Date(now.getFullYear() + 1, 0, 1)
-    const year = ((now.getTime() - yearStart.getTime()) / (yearEnd.getTime() - yearStart.getTime())) * 100
-    return { day, week, year }
-  }, [now])
-
-  const birthdayCountdown = useMemo(() => getBirthdayCountdown(now), [now])
+  const [category, setCategory] = useState('B')
+  const [startDate, setStartDate] = useState(todayValue)
+  const [isReady, setIsReady] = useState(false)
+  const selectedCategory = categories.find((item) => item.value === category) ?? categories[0]
 
   return (
     <main className="app-shell">
       <header className="topbar" aria-label="Nagłówek strony">
-        <a className="brand" href="/" aria-label="zegarek.tech">
-          <span className="brand-mark" aria-hidden="true"><Sparkles size={15} strokeWidth={2.4} /></span>
-          <span>zegarek.tech</span>
-        </a>
-        <nav className="topbar-nav" aria-label="Główna nawigacja">
-          <a href="#czas">Teraz</a><a href="#miasta">Miasta</a><a href="#urodziny">21.07</a>
-        </nav>
-        <p className="topbar-time">{formatTime(now)} · Warszawa</p>
-        <button className="icon-button" type="button" onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'Włącz jasny motyw' : 'Włącz ciemny motyw'} title={theme === 'dark' ? 'Jasny motyw' : 'Ciemny motyw'}>
-          {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
-        </button>
+        <a className="brand" href="/" aria-label="Terminy Tomaszowo"><span className="brand-mark" aria-hidden="true"><Sparkles size={15} strokeWidth={2.4} /></span><span>terminy<span className="brand-dot">.</span>tech</span></a>
+        <nav className="topbar-nav" aria-label="Główna nawigacja"><a href="#sprawdz">Sprawdź termin</a><a href="#informacje">Informacje</a></nav>
+        <div className="topbar-place"><MapPin size={15} /> Żagań / Tomaszowo</div>
+        <div className="profile-mark" title="Panel kandydata"><UserRound size={18} /></div>
       </header>
 
-      <section className="globe-hero" id="czas" aria-labelledby="main-clock-title">
-        <div className="globe-copy">
-          <p className="eyebrow">zegarek.tech / czas na żywo</p>
-          <h1 id="main-clock-title">CZAS.<br />TWÓJ RYTM.</h1>
-          <p className="date-line">Wybierz punkt na globie i od razu zobacz lokalną godzinę. Bez zbędnych warstw.</p>
-          <div className="selected-time-panel" aria-live="polite">
-            <div><span>{selection.code}</span><h2>{selection.label}</h2><p>Najbliżej: {selection.nearestCity}</p></div>
-            <strong>{formatTime(now, selection.zone)}</strong>
-            <small>{getZoneLabel(now, selection.zone)} · {formatDate(now, selection.zone)}</small>
+      <section className="exam-hero" id="sprawdz" aria-labelledby="hero-title">
+        <div className="hero-copy">
+          <div className="status-line"><span className="status-dot" /> Oficjalne źródło zapisów</div>
+          <p className="eyebrow">WORD Zielona Góra · Tomaszowo</p>
+          <h1 id="hero-title">Znajdź swój<br /><em>termin.</em></h1>
+          <p className="hero-lead">Sprawdź najbliższy dostępny termin egzaminu praktycznego bez błądzenia po stronach.</p>
+          <div className="hero-note"><ShieldCheck size={17} /><span>Terminy pochodzą bezpośrednio z portalu PWPW <strong>info-kierowca.pl</strong></span></div>
+        </div>
+        <div className="hero-visual" aria-label="Panel kandydata i ustawienia wyszukiwania">
+          <img src="/mikolaj-plachta.png" alt="Zdjęcie profilowe" /><div className="visual-wash" />
+          <div className="visual-caption"><span>TWÓJ PANEL</span><strong>Gotowy do drogi</strong></div>
+          <div className="visual-stamp"><Check size={16} /><span>bezpieczny<br />dostęp</span></div>
+        </div>
+      </section>
+
+      <section className="search-section" aria-labelledby="search-title">
+        <div className="section-kicker"><span>01</span><span>Ustaw kryteria</span></div>
+        <div className="search-layout">
+          <div className="search-intro"><h2 id="search-title">Najbliższy<br />możliwy termin</h2><p>Wybierz kategorię i dzień, od którego chcesz szukać. Potem przejdź do oficjalnego systemu, aby zobaczyć aktualne wolne godziny.</p></div>
+          <div className="search-form-wrap">
+            <form className="search-form" onSubmit={(event) => { event.preventDefault(); setIsReady(true) }}>
+              <fieldset><legend>Kategoria prawa jazdy</legend><div className="category-grid">
+                {categories.map((item) => <label className={`category-option ${category === item.value ? 'is-selected' : ''}`} key={item.value}><input type="radio" name="category" value={item.value} checked={category === item.value} onChange={(event) => setCategory(event.target.value)} /><span className="category-letter">{item.label}</span><span className="category-description">{item.description}</span>{category === item.value && <Check className="category-check" size={16} aria-hidden="true" />}</label>)}
+              </div></fieldset>
+              <div className="form-row">
+                <label className="date-field"><span>Od kiedy szukać?</span><span className="date-input-wrap"><CalendarDays size={18} /><input type="date" value={startDate} min={todayValue()} onChange={(event) => setStartDate(event.target.value)} /></span></label>
+                <div className="location-field"><span>Miejsce egzaminu</span><strong><MapPin size={18} /> Żagań / Tomaszowo</strong><small>ODTJ Tomaszowo · ul. Leśna 20</small></div>
+              </div>
+              <div className="form-actions"><button className="secondary-button" type="submit">Ustaw kryteria <Check size={17} /></button><a className="primary-button" href={PORTAL_URL} target="_blank" rel="noreferrer">Sprawdź terminy <ExternalLink size={17} /></a></div>
+            </form>
+            <div className={`availability-state ${isReady ? 'is-ready' : ''}`} aria-live="polite"><div className="state-icon"><CalendarDays size={20} /></div><div><span>{isReady ? 'Kryteria zapisane' : 'Podgląd dostępności'}</span><strong>{isReady ? `${selectedCategory.label} · od ${formatDate(startDate)}` : 'Sprawdź pierwszy wolny termin'}</strong><small>Aktualne godziny są widoczne po zalogowaniu w oficjalnym portalu.</small></div><ChevronRight className="state-arrow" size={20} /></div>
           </div>
-
-          <article className="birthday-card" id="urodziny" aria-label="Odliczanie do urodzin Mikołaja Płachty">
-            <div className="birthday-content">
-              <div className="birthday-heading">
-                <span className="birthday-icon" aria-hidden="true"><CakeSlice size={18} /></span>
-                <div>
-                  <p className="eyebrow">data do zapamiętania</p>
-                  <h2>Urodziny Mikołaja Płachty</h2>
-                  <span className="birthday-date">21.07.{birthdayCountdown.targetYear}</span>
-                </div>
-              </div>
-              <div className="countdown" aria-live="polite">
-                {[['dni', birthdayCountdown.days], ['godz.', birthdayCountdown.hours], ['min.', birthdayCountdown.minutes], ['sek.', birthdayCountdown.seconds]].map(([label, value]) => (
-                  <div key={label as string}><strong>{String(value).padStart(2, '0')}</strong><span>{label}</span></div>
-                ))}
-              </div>
-            </div>
-            <img className="birthday-photo" src="/mikolaj-plachta.png" alt="Mikołaj Płachta" />
-          </article>
-        </div>
-
-        <div className="globe-panel is-primary">
-          <WorldGlobe cities={zones} selected={selection} onSelect={setSelection} resolveSelection={resolveSelection} />
-          <div className="globe-live-chip" aria-live="polite"><span>{selection.code}</span><strong>{formatTime(now, selection.zone)}</strong><small>{selection.label}</small></div>
-          <div className="globe-hint"><Crosshair size={17} /><span>Kliknij kontynent, ocean albo marker miasta</span></div>
         </div>
       </section>
 
-      <section className="rhythm-strip" aria-label="Rytm czasu">
-        <article className="metric-card"><span>Dzień</span><strong>{dayStats.day.toFixed(1)}%</strong><meter min="0" max="100" value={dayStats.day} /></article>
-        <article className="metric-card"><span>Tydzień</span><strong>{dayStats.week.toFixed(1)}%</strong><meter min="0" max="100" value={dayStats.week} /></article>
-        <article className="metric-card"><span>Rok</span><strong>{dayStats.year.toFixed(1)}%</strong><meter min="0" max="100" value={dayStats.year} /></article>
+      <section className="steps-section" id="informacje" aria-labelledby="steps-title">
+        <div className="section-kicker"><span>02</span><span>Trzy krótkie kroki</span></div>
+        <div className="steps-heading"><h2 id="steps-title">Od wyboru<br />do zapisu.</h2><p>Portal prowadzi Cię przez cały proces. Do rezerwacji potrzebujesz numeru PKK oraz logowania środkiem tożsamości elektronicznej.</p></div>
+        <div className="steps-grid"><article className="step-card"><span className="step-number">01</span><h3>Ustaw kategorię</h3><p>Wybierz zakres egzaminu i dzień, od którego interesuje Cię termin.</p></article><article className="step-card is-dark"><span className="step-number">02</span><h3>Otwórz portal</h3><p>Zaloguj się w oficjalnym serwisie PWPW i wybierz WORD Zielona Góra.</p></article><article className="step-card"><span className="step-number">03</span><h3>Zarezerwuj</h3><p>Zobacz wolne godziny w Tomaszowie i potwierdź wybrany termin.</p></article></div>
       </section>
 
-      <section className="world-times" id="miasta" aria-labelledby="world-times-title">
-        <div className="section-heading"><p className="eyebrow">punkty startowe</p><h2 id="world-times-title">Miasta <ArrowUpRight aria-hidden="true" /></h2></div>
-        <div className="world-stage"><div className="zone-grid">
-          {zones.map((item) => (
-            <button className={`zone-card ${item.zone === selection.zone && selection.code !== 'GPS' ? 'is-active' : ''}`} data-zone={item.code} key={item.zone} onClick={() => setSelection(selectionFromCity(item))} type="button">
-              <div><span>{item.city}</span><em>{getZoneLabel(now, item.zone)}</em></div><strong>{formatTime(now, item.zone)}</strong><small><MapPinned size={14} />{item.code}</small>
-            </button>
-          ))}
-        </div></div>
-      </section>
+      <footer className="site-footer"><div><span className="footer-label">Miejsce egzaminu</span><strong>ODTJ Tomaszowo</strong><span>ul. Leśna 20 · 68-114 Tomaszowo</span></div><a href={WORD_INFO_URL} target="_blank" rel="noreferrer">Informacje WORD Zielona Góra <ArrowUpRight size={16} /></a><div className="footer-disclaimer"><Info size={16} /><span>Strona pomocnicza. Rezerwacja odbywa się wyłącznie w oficjalnym portalu PWPW.</span></div></footer>
     </main>
   )
 }
