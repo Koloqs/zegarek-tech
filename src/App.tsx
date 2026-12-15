@@ -1,100 +1,402 @@
-import { useEffect, useState } from 'react'
-import { ArrowUpRight, CalendarDays, Check, ChevronRight, ExternalLink, Info, MapPin, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDownUp, ArrowUpRight, Clock3, Info, LocateFixed, MapPin, ParkingCircle, RotateCw, ShieldAlert } from 'lucide-react'
 import './App.css'
 
-const SOURCE_URL = 'https://speed.zgora.pl/sulechow/egzamin_word.php'
+type Coordinates = { lat: number; lon: number }
+type OsmTags = Record<string, string>
+type OsmElement = {
+  id: number
+  type: 'node' | 'way' | 'relation'
+  lat?: number
+  lon?: number
+  center?: Coordinates
+  geometry?: Coordinates[]
+  tags?: OsmTags
+}
+type ParkingSpot = {
+  id: string
+  osmType: OsmElement['type']
+  osmId: number
+  name: string
+  kind: 'lot' | 'street'
+  point: Coordinates
+  geometry: Coordinates[]
+  tags: OsmTags
+  distance: number
+  restricted: boolean
+  restriction: string
+  capacity: number | null
+}
+type Availability = { level: 'high' | 'medium' | 'low' | 'restricted'; label: string; score: number }
 
-const categories = [
-  { value: 'B', label: 'B', description: 'samochód osobowy' },
-  { value: 'B+E', label: 'B+E', description: 'zespół pojazdów' },
-  { value: 'A', label: 'A', description: 'motocykl' },
-  { value: 'C', label: 'C', description: 'pojazd ciężarowy' },
-]
+type LeafletIcon = object
+type LeafletLayer = {
+  addTo(target: LeafletMap | LeafletLayerGroup): LeafletLayer
+  bindPopup(content: string): LeafletLayer
+  bindTooltip(content: string, options?: { sticky?: boolean }): LeafletLayer
+  on(event: string, handler: () => void): LeafletLayer
+}
+type LeafletLayerGroup = LeafletLayer & {
+  addLayer(layer: LeafletLayer): LeafletLayerGroup
+  clearLayers(): void
+}
+type LeafletMap = {
+  setView(center: [number, number], zoom: number): LeafletMap
+  flyTo(center: [number, number], zoom: number): LeafletMap
+  invalidateSize(): void
+  remove(): void
+}
+type LeafletNamespace = {
+  map(element: HTMLElement, options: { center: [number, number]; zoom: number; zoomControl: boolean; scrollWheelZoom: boolean }): LeafletMap
+  tileLayer(url: string, options: { attribution: string; maxZoom: number }): LeafletLayer
+  layerGroup(): LeafletLayerGroup
+  circle(center: [number, number], options: Record<string, string | number>): LeafletLayer
+  circleMarker(center: [number, number], options: Record<string, string | number>): LeafletLayer
+  polygon(points: [number, number][], options: Record<string, string | number>): LeafletLayer
+  polyline(points: [number, number][], options: Record<string, string | number>): LeafletLayer
+  marker(center: [number, number], options: { icon: LeafletIcon }): LeafletLayer
+  divIcon(options: { className: string; html: string; iconSize: [number, number]; iconAnchor: [number, number] }): LeafletIcon
+  control: { zoom(options: { position: string }): { addTo(map: LeafletMap): void } }
+}
 
-type ExamSlot = { date: string | null; dateLabel: string; practical: number | null; theory: number | null; note: string }
-type ExamData = { source: string; sourceUrl: string; checkedAt: string; status: 'ok' | 'no-data' | 'stale' | 'unavailable'; slots: ExamSlot[]; notice: string }
+declare global {
+  interface Window {
+    L?: LeafletNamespace
+  }
+}
 
-const emptyExamData: ExamData = { source: 'SPEED Zielona Góra', sourceUrl: SOURCE_URL, checkedAt: '', status: 'unavailable', slots: [], notice: 'Ładowanie publicznego źródła.' }
+const SCHOOL_ADDRESS = 'Zespół Szkół Ekonomicznych, Jana Długosza 23, Żary, Polska'
+const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search'
+const OVERPASS_URL = 'https://overpass-api.de/api/interpreter'
+const SEARCH_RADIUS_METERS = 500
+const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+let leafletPromise: Promise<LeafletNamespace> | null = null
+
+function loadLeaflet(): Promise<LeafletNamespace> {
+  if (window.L) return Promise.resolve(window.L)
+  if (!leafletPromise) {
+    leafletPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script')
+      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+      script.async = true
+      script.onload = () => window.L ? resolve(window.L) : reject(new Error('Nie udało się uruchomić biblioteki mapy.'))
+      script.onerror = () => reject(new Error('Nie udało się pobrać biblioteki mapy. Sprawdź połączenie z internetem.'))
+      document.head.append(script)
+    })
+  }
+  return leafletPromise
+}
+
+function haversineDistance(a: Coordinates, b: Coordinates) {
+  const radians = (degrees: number) => degrees * Math.PI / 180
+  const latitudeDelta = radians(b.lat - a.lat)
+  const longitudeDelta = radians(b.lon - a.lon)
+  const value = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(longitudeDelta / 2) ** 2
+  return 6_371_000 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value))
+}
+
+function getElementPoint(element: OsmElement): Coordinates | null {
+  if (typeof element.lat === 'number' && typeof element.lon === 'number') return { lat: element.lat, lon: element.lon }
+  if (element.center) return element.center
+  if (!element.geometry?.length) return null
+  const sum = element.geometry.reduce((total, point) => ({ lat: total.lat + point.lat, lon: total.lon + point.lon }), { lat: 0, lon: 0 })
+  return { lat: sum.lat / element.geometry.length, lon: sum.lon / element.geometry.length }
+}
+
+function getAvailability(spot: ParkingSpot, date: string, time: string): Availability {
+  if (spot.restricted) return { level: 'restricted', label: 'Dostęp ograniczony', score: -1 }
+
+  const weekday = date ? new Date(`${date}T12:00:00`).getDay() : -1
+  const hour = Number(time.slice(0, 2))
+  const schoolRush = weekday > 0 && weekday < 6 && ((hour >= 7 && hour < 9) || (hour >= 13 && hour < 16))
+  const capacityScore = spot.capacity === null
+    ? spot.kind === 'lot' ? 0.65 : 0.48
+    : Math.min(0.9, 0.35 + spot.capacity / 80)
+  const timeAdjustment = schoolRush ? -0.18 : weekday === 0 || weekday === 6 ? 0.16 : hour >= 17 ? 0.1 : 0
+  const score = Math.max(0.1, Math.min(0.92, capacityScore + timeAdjustment))
+  const level = score >= 0.65 ? 'high' : score >= 0.42 ? 'medium' : 'low'
+  const label = level === 'high' ? 'Większa szansa' : level === 'medium' ? 'Umiarkowana szansa' : 'Mniejsza szansa'
+  return { level, label, score }
+}
+
+function getParkingSpots(elements: OsmElement[], school: Coordinates): ParkingSpot[] {
+  const spots: ParkingSpot[] = []
+  for (const element of elements) {
+    const tags = element.tags ?? {}
+    const laneKeys = ['parking:lane:both', 'parking:lane:left', 'parking:lane:right']
+    const laneValue = laneKeys.map((key) => tags[key]).find(Boolean)
+    const isLot = tags.amenity === 'parking'
+    const isStreetParking = Boolean(laneValue) || tags.parking === 'street_side'
+    if (!isLot && !isStreetParking) continue
+
+    const point = getElementPoint(element)
+    if (!point) continue
+    const distance = haversineDistance(school, point)
+    if (distance > SEARCH_RADIUS_METERS) continue
+
+    const laneRestriction = laneKeys
+      .map((key) => tags[`${key}:restriction`] ?? tags[key])
+      .find((value) => value && /no_parking|no_stopping|prohibited|private|no$/i.test(value))
+    const restriction = laneRestriction
+      || (['no', 'private', 'customers', 'destination', 'permit'].includes(tags.access) ? `access=${tags.access}` : '')
+      || (tags.vehicle === 'no' ? 'vehicle=no' : '')
+    const restricted = Boolean(restriction)
+    const capacityValue = Number(tags.capacity)
+    const capacity = Number.isFinite(capacityValue) && capacityValue > 0 ? capacityValue : null
+    const name = tags.name || (isLot ? 'Parking' : 'Parkowanie przyuliczne')
+
+    spots.push({
+      id: `${element.type}-${element.id}`,
+      osmType: element.type,
+      osmId: element.id,
+      name,
+      kind: isLot ? 'lot' : 'street',
+      point,
+      geometry: element.geometry ?? [],
+      tags,
+      distance,
+      restricted,
+      restriction,
+      capacity,
+    })
+  }
+  return spots
+}
 
 function todayValue() {
   const today = new Date()
-  const offset = today.getTimezoneOffset() * 60_000
-  return new Date(today.getTime() - offset).toISOString().slice(0, 10)
+  const localTime = new Date(today.getTime() - today.getTimezoneOffset() * 60_000)
+  return localTime.toISOString().slice(0, 10)
 }
 
-function formatDate(value: string) {
-  if (!value) return 'wybierz datę'
-  return new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${value}T12:00:00`))
+function getMapColor(availability: Availability) {
+  if (availability.level === 'restricted') return '#756b69'
+  if (availability.level === 'high') return '#16845b'
+  if (availability.level === 'medium') return '#d79021'
+  return '#dc4e43'
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character] ?? character)
 }
 
 function App() {
-  const [category, setCategory] = useState('B')
-  const [startDate, setStartDate] = useState(todayValue)
-  const [isReady, setIsReady] = useState(false)
-  const [examData, setExamData] = useState<ExamData>(emptyExamData)
-  const selectedCategory = categories.find((item) => item.value === category) ?? categories[0]
+  const mapElement = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<LeafletMap | null>(null)
+  const layersRef = useRef<LeafletLayerGroup | null>(null)
+  const [school, setSchool] = useState<Coordinates | null>(null)
+  const [spots, setSpots] = useState<ParkingSpot[]>([])
+  const [selectedDate, setSelectedDate] = useState(todayValue)
+  const [selectedTime, setSelectedTime] = useState('08:00')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [mapReady, setMapReady] = useState(false)
+  const [mapError, setMapError] = useState('')
+  const [loadingState, setLoadingState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [errorMessage, setErrorMessage] = useState('')
+  const [lastUpdated, setLastUpdated] = useState('')
+
+  const rankedSpots = useMemo(() => spots
+    .map((spot) => ({ spot, availability: getAvailability(spot, selectedDate, selectedTime) }))
+    .sort((a, b) => b.availability.score - a.availability.score || a.spot.distance - b.spot.distance), [spots, selectedDate, selectedTime])
 
   useEffect(() => {
-    fetch(`${import.meta.env.BASE_URL}exam-data.json?refresh=${Date.now()}`)
-      .then((response) => response.json() as Promise<ExamData>)
-      .then(setExamData)
-      .catch(() => setExamData({ ...emptyExamData, status: 'unavailable', notice: 'Nie udało się odczytać publicznego źródła.' }))
+    let active = true
+    const controller = new AbortController()
+
+    async function loadParkingData() {
+      try {
+        const geocodeUrl = new URL(NOMINATIM_URL)
+        geocodeUrl.searchParams.set('format', 'jsonv2')
+        geocodeUrl.searchParams.set('limit', '1')
+        geocodeUrl.searchParams.set('q', SCHOOL_ADDRESS)
+        const geocodeResponse = await fetch(geocodeUrl, { signal: controller.signal, headers: { 'Accept-Language': 'pl' } })
+        if (!geocodeResponse.ok) throw new Error('Nie udało się znaleźć adresu szkoły.')
+        const locations = await geocodeResponse.json() as Array<{ lat: string; lon: string }>
+        const location = locations[0]
+        if (!location || !Number.isFinite(Number(location.lat)) || !Number.isFinite(Number(location.lon))) {
+          throw new Error('Nie udało się ustalić położenia ZSE w Żarach.')
+        }
+        const schoolPoint = { lat: Number(location.lat), lon: Number(location.lon) }
+        if (!active) return
+        setSchool(schoolPoint)
+
+        const query = `[out:json][timeout:25];(nwr(around:550,${schoolPoint.lat},${schoolPoint.lon})["amenity"="parking"];nwr(around:550,${schoolPoint.lat},${schoolPoint.lon})["parking"="street_side"];way(around:550,${schoolPoint.lat},${schoolPoint.lon})["parking:lane:both"];way(around:550,${schoolPoint.lat},${schoolPoint.lon})["parking:lane:left"];way(around:550,${schoolPoint.lat},${schoolPoint.lon})["parking:lane:right"];);out tags center geom;`
+        const parkingResponse = await fetch(OVERPASS_URL, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: new URLSearchParams({ data: query }),
+        })
+        if (!parkingResponse.ok) throw new Error('Publiczna mapa OSM chwilowo nie odpowiada.')
+        const parkingData = await parkingResponse.json() as { elements?: OsmElement[] }
+        if (!Array.isArray(parkingData.elements)) throw new Error('Źródło mapy zwróciło nieprawidłowe dane.')
+        if (!active) return
+        setSpots(getParkingSpots(parkingData.elements, schoolPoint))
+        setLastUpdated(new Intl.DateTimeFormat('pl-PL', { hour: '2-digit', minute: '2-digit' }).format(new Date()))
+        setLoadingState('ready')
+      } catch (error) {
+        if (!active || (error instanceof DOMException && error.name === 'AbortError')) return
+        setErrorMessage(error instanceof Error ? error.message : 'Nie udało się pobrać danych mapy.')
+        setLoadingState('error')
+      }
+    }
+
+    void loadParkingData()
+    return () => {
+      active = false
+      controller.abort()
+    }
   }, [])
 
-  const nextSlot = examData.slots.find((slot) => slot.date && slot.date >= startDate && (slot.practical === null || slot.practical > 0))
-  const checkedLabel = examData.checkedAt ? new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(examData.checkedAt)) : 'w trakcie odczytu'
+  useEffect(() => {
+    if (!school || !mapElement.current) return
+    const schoolPoint = school
+    let active = true
+    let map: LeafletMap | null = null
+    let timer = 0
+    async function initializeMap() {
+      const L = await loadLeaflet()
+      if (!active || !mapElement.current) return
+      map = L.map(mapElement.current, { center: [schoolPoint.lat, schoolPoint.lon], zoom: 16, zoomControl: false, scrollWheelZoom: false })
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: OSM_ATTRIBUTION, maxZoom: 19 }).addTo(map)
+      L.control.zoom({ position: 'topright' }).addTo(map)
+      L.circle([schoolPoint.lat, schoolPoint.lon], { radius: SEARCH_RADIUS_METERS, color: '#ef704f', weight: 2, opacity: 0.9, fillColor: '#ef704f', fillOpacity: 0.06, dashArray: '7 6' }).addTo(map)
+      L.marker([schoolPoint.lat, schoolPoint.lon], {
+        icon: L.divIcon({ className: 'school-pin', html: '<span>ZSE</span>', iconSize: [42, 32], iconAnchor: [21, 16] }),
+      }).bindTooltip('ZSE Żary · ul. Jana Długosza 23').addTo(map)
+      mapRef.current = map
+      layersRef.current = L.layerGroup().addTo(map) as LeafletLayerGroup
+      setMapReady(true)
+      timer = window.setTimeout(() => map?.invalidateSize(), 100)
+    }
+    void initializeMap().catch((error: unknown) => {
+      if (!active) return
+      setMapError(error instanceof Error ? error.message : 'Nie udało się uruchomić mapy.')
+    })
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+      map?.remove()
+      mapRef.current = null
+      layersRef.current = null
+      setMapReady(false)
+    }
+  }, [school])
+
+  useEffect(() => {
+    const L = window.L
+    const group = layersRef.current
+    if (!L || !group || !mapReady) return
+    group.clearLayers()
+
+    for (const { spot, availability } of rankedSpots) {
+      const color = getMapColor(availability)
+      const points = spot.geometry.map((point) => [point.lat, point.lon] as [number, number])
+      if (points.length >= 3 && spot.kind === 'lot') {
+        const area = L.polygon(points, { color, weight: 2, opacity: 0.9, fillColor: color, fillOpacity: 0.28 })
+        area.bindPopup(`${escapeHtml(spot.name)} · ${availability.label}`).addTo(group)
+      } else if (points.length >= 2 && spot.kind === 'street') {
+        const road = L.polyline(points, { color, weight: 7, opacity: 0.68, lineCap: 'round', lineJoin: 'round' })
+        road.bindPopup(`${escapeHtml(spot.name)} · ${availability.label}`).addTo(group)
+      }
+      L.circleMarker([spot.point.lat, spot.point.lon], {
+        radius: selectedId === spot.id ? 10 : 7,
+        color: '#fff',
+        weight: 2,
+        fillColor: color,
+        fillOpacity: 1,
+      }).bindPopup(`${escapeHtml(spot.name)} · ${availability.label}`).addTo(group)
+    }
+  }, [rankedSpots, selectedId, school, mapReady])
+
+  function focusSpot(spot: ParkingSpot) {
+    setSelectedId(spot.id)
+    mapRef.current?.flyTo([spot.point.lat, spot.point.lon], 17)
+  }
+
+  const availableCount = rankedSpots.filter(({ availability }) => availability.level !== 'restricted').length
+  const arrivalDateLabel = selectedDate
+    ? new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${selectedDate}T12:00:00`))
+    : 'bez wybranego dnia'
+  const mapErrorLabel = errorMessage || mapError
 
   return (
     <main className="app-shell">
-      <header className="topbar" aria-label="Nagłówek strony">
-        <a className="brand" href="/" aria-label="Terminy Tomaszowo"><span className="brand-mark" aria-hidden="true"><Sparkles size={15} strokeWidth={2.4} /></span><span>terminy<span className="brand-dot">.</span>tech</span></a>
-        <nav className="topbar-nav" aria-label="Główna nawigacja"><a href="#sprawdz">Sprawdź termin</a><a href="#informacje">Informacje</a></nav>
-        <div className="topbar-place"><MapPin size={15} /> Żagań / Tomaszowo</div>
-        <div className="profile-mark" title="Panel kandydata"><UserRound size={18} /></div>
+      <header className="topbar">
+        <a className="brand" href="/" aria-label="zegarek.tech — strona główna"><span className="brand-icon"><Clock3 size={17} /></span><span>zegarek<span className="brand-dot">.</span>tech</span></a>
+        <nav className="topbar-nav" aria-label="Nawigacja"><a href="#mapa">Mapa</a><a href="#jak-czytac">Jak czytać</a></nav>
+        <span className="area-pill"><MapPin size={14} /> ŻARY · DŁUGOSZA</span>
       </header>
 
-      <section className="exam-hero" id="sprawdz" aria-labelledby="hero-title">
-        <div className="hero-copy">
-          <div className="status-line"><span className={`status-dot ${examData.status === 'ok' ? 'is-live' : ''}`} /> Publiczne dane orientacyjne</div>
-          <p className="eyebrow">WORD Zielona Góra · Tomaszowo</p>
-          <h1 id="hero-title">Znajdź swój<br /><em>termin.</em></h1>
-          <p className="hero-lead">Sprawdź najbliższy dostępny termin egzaminu praktycznego bez błądzenia po stronach.</p>
-          <div className="hero-note"><ShieldCheck size={17} /><span>Terminy odczytujemy z publicznej strony <strong>SPEED Zielona Góra</strong>. Sprawdzenie nie wymaga logowania.</span></div>
+      <section className="intro" aria-labelledby="page-title">
+        <div className="intro-copy">
+          <p className="eyebrow"><span className="live-dot" /> Mapa parkingów · promień 500 m</p>
+          <h1 id="page-title">Znajdź miejsce.<br /><em>Oszczędź czas.</em></h1>
+          <p className="intro-lead">Parkingi i oznaczone miejsca przyuliczne w pobliżu ZSE w Żarach. Wybierz godzinę, żeby porównać orientacyjną szansę na wolne miejsce.</p>
         </div>
-        <div className="hero-visual" aria-label="Panel kandydata i ustawienia wyszukiwania">
-          <img src="/mikolaj-plachta.png" alt="Zdjęcie profilowe" /><div className="visual-wash" />
-          <div className="visual-caption"><span>TWÓJ PANEL</span><strong>Gotowy do drogi</strong></div>
-          <div className="visual-stamp"><Check size={16} /><span>bezpieczny<br />dostęp</span></div>
+        <div className="intro-card">
+          <div className="intro-card-icon"><LocateFixed size={20} /></div>
+          <div><span>Punkt odniesienia</span><strong>ZSE Żary</strong><small>ul. Jana Długosza 23</small></div>
+          <span className="radius-badge">500 m</span>
         </div>
       </section>
 
-      <section className="search-section" aria-labelledby="search-title">
-        <div className="section-kicker"><span>01</span><span>Ustaw kryteria</span></div>
-        <div className="search-layout">
-          <div className="search-intro"><h2 id="search-title">Najbliższy<br />możliwy termin</h2><p>Wybierz kategorię i dzień, a panel pokaże najwcześniejszy termin opublikowany w publicznym źródle.</p></div>
-          <div className="search-form-wrap">
-            <form className="search-form" onSubmit={(event) => { event.preventDefault(); setIsReady(true) }}>
-              <fieldset><legend>Kategoria prawa jazdy</legend><div className="category-grid">
-                {categories.map((item) => <label className={`category-option ${category === item.value ? 'is-selected' : ''}`} key={item.value}><input type="radio" name="category" value={item.value} checked={category === item.value} onChange={(event) => setCategory(event.target.value)} /><span className="category-letter">{item.label}</span><span className="category-description">{item.description}</span>{category === item.value && <Check className="category-check" size={16} aria-hidden="true" />}</label>)}
-              </div></fieldset>
-              <div className="form-row">
-                <label className="date-field"><span>Od kiedy szukać?</span><span className="date-input-wrap"><CalendarDays size={18} /><input type="date" value={startDate} min={todayValue()} onChange={(event) => setStartDate(event.target.value)} /></span></label>
-                <div className="location-field"><span>Miejsce egzaminu</span><strong><MapPin size={18} /> Żagań / Tomaszowo</strong><small>ODTJ Tomaszowo · ul. Leśna 20</small></div>
-              </div>
-              <div className="form-actions"><button className="secondary-button" type="submit">Ustaw kryteria <Check size={17} /></button><a className="primary-button" href={SOURCE_URL} target="_blank" rel="noreferrer">Otwórz źródło <ExternalLink size={17} /></a></div>
-            </form>
-            <div className={`availability-state ${nextSlot ? 'is-ready' : ''}`} aria-live="polite"><div className="state-icon"><CalendarDays size={20} /></div><div><span>{nextSlot ? `Najbliższy publiczny odczyt · kat. ${selectedCategory.label}` : isReady ? `Kryteria zapisane · od ${formatDate(startDate)}` : 'Podgląd publicznej dostępności'}</span><strong>{nextSlot ? nextSlot.dateLabel : examData.status === 'no-data' ? 'Źródło nie publikuje teraz terminów' : 'Odczyt danych w toku'}</strong><small>{nextSlot ? `${nextSlot.practical === null ? 'Dostępny wpis' : `${nextSlot.practical} wolnych miejsc praktycznych`} · sprawdzono ${checkedLabel}` : `${examData.notice} Sprawdź również opis źródła.`}</small></div><a className="state-link" href={SOURCE_URL} target="_blank" rel="noreferrer" aria-label="Otwórz źródło danych"><ChevronRight className="state-arrow" size={20} /></a></div>
+      <section className="map-section" id="mapa" aria-labelledby="map-title">
+        <div className="section-heading">
+          <div><p className="section-kicker">ROZEJRZYJ SIĘ PRZED PRZYJAZDEM</p><h2 id="map-title">Mapa okolicy</h2></div>
+          <a className="osm-link" href="https://www.openstreetmap.org/search?query=Zesp%C3%B3%C5%82%20Szk%C3%B3%C5%82%20Ekonomicznych%20%C5%BBary" target="_blank" rel="noreferrer">Otwórz OpenStreetMap <ArrowUpRight size={16} /></a>
+        </div>
+
+        <div className="map-toolbar">
+          <label className="filter-field"><span>Dzień przyjazdu</span><input aria-label="Dzień przyjazdu" type="date" min={todayValue()} value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} /></label>
+          <label className="filter-field"><span>Godzina</span><select aria-label="Godzina przyjazdu" value={selectedTime} onChange={(event) => setSelectedTime(event.target.value)}>{Array.from({ length: 19 }, (_, index) => `${String(index + 5).padStart(2, '0')}:00`).map((time) => <option key={time} value={time}>{time}</option>)}</select></label>
+          <div className="toolbar-note"><Clock3 size={16} /><span>Szacunek dla {selectedTime} · {arrivalDateLabel}</span></div>
+        </div>
+
+        <div className="map-layout">
+          <div className="map-frame">
+            {(loadingState === 'error' || mapError) && <div className="map-message map-error"><ShieldAlert size={25} /><strong>Nie udało się załadować mapy</strong><span>{mapErrorLabel}</span><button type="button" onClick={() => window.location.reload()}><RotateCw size={16} /> Spróbuj ponownie</button></div>}
+            {!mapError && loadingState === 'loading' && <div className="map-message"><span className="loading-spinner" /><strong>Wczytuję okolicę ZSE Żary…</strong><span>Łączę adres szkoły z publiczną mapą OpenStreetMap.</span></div>}
+            {!mapError && loadingState === 'ready' && !mapReady && <div className="map-message"><span className="loading-spinner" /><strong>Wczytuję okolicę ZSE Żary…</strong><span>Łączę adres szkoły z publiczną mapą OpenStreetMap.</span></div>}
+            {loadingState === 'ready' && !availableCount && <div className="map-empty-hint"><Info size={15} /> W tym promieniu OSM nie ma oznaczonych ogólnodostępnych miejsc parkingowych.</div>}
+            <div className="leaflet-map" ref={mapElement} aria-label="Interaktywna mapa parkingów w promieniu 500 metrów od ZSE w Żarach" />
+            {loadingState === 'ready' && <div className="map-legend"><span><i className="legend-dot high" /> Większa</span><span><i className="legend-dot medium" /> Umiarkowana</span><span><i className="legend-dot low" /> Mniejsza</span><span><i className="legend-dot restricted" /> Ograniczony dostęp</span></div>}
           </div>
+
+          <aside className="parking-panel" aria-label="Lista miejsc parkingowych">
+            <div className="panel-heading"><div><p className="section-kicker">W ZASIĘGU MAPY</p><h3>Miejsca w pobliżu</h3></div><span className="spot-count">{loadingState === 'ready' ? availableCount : '—'}</span></div>
+            <p className="panel-subtitle">{loadingState === 'ready' ? `Dane OpenStreetMap · aktualizacja ${lastUpdated}` : 'Odczyt publicznych danych mapy'}</p>
+            <div className="spot-list" aria-live="polite">
+              {loadingState === 'loading' && <p className="list-placeholder">Szukam oznaczonych miejsc parkingowych…</p>}
+              {loadingState === 'error' && <p className="list-placeholder">Lista miejsc będzie dostępna po połączeniu z mapą.</p>}
+              {loadingState === 'ready' && rankedSpots.length === 0 && <p className="list-placeholder">Brak oznaczonych miejsc w promieniu 500 m. Sprawdź znaki na miejscu — mapa może być niepełna.</p>}
+              {rankedSpots.map(({ spot, availability }, index) => (
+                <button className={`spot-card ${selectedId === spot.id ? 'is-selected' : ''}`} key={spot.id} type="button" onClick={() => focusSpot(spot)}>
+                  <span className={`spot-icon ${availability.level}`}><ParkingCircle size={19} /></span>
+                  <span className="spot-copy"><span className="spot-title">{index + 1}. {spot.name}</span><span className="spot-meta">{availability.level === 'restricted' ? `Dostęp: ${spot.restriction} wg OSM` : `${spot.kind === 'lot' ? 'Parking' : 'Miejsce przyuliczne'} · ${Math.round(spot.distance / 10) * 10} m od ZSE${spot.capacity ? ` · ${spot.capacity} miejsc` : ''}`}</span><span className={`chance-label ${availability.level}`}>{availability.label}</span></span>
+                  <ArrowDownUp className="spot-arrow" size={15} />
+                </button>
+              ))}
+            </div>
+            <div className="panel-disclaimer"><Info size={15} /><span>Kolory pokazują wyłącznie szacunek, nie bieżącą zajętość. Brak danych o wolnych miejscach w czasie rzeczywistym.</span></div>
+          </aside>
         </div>
+        <div className="map-caption"><span><MapPin size={14} /> Okrągły obrys wskazuje 500 m od szkoły.</span><span>Źródło danych parkingowych: OpenStreetMap · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">licencja ODbL</a></span></div>
       </section>
 
-      <section className="steps-section" id="informacje" aria-labelledby="steps-title">
-        <div className="section-kicker"><span>02</span><span>Trzy krótkie kroki</span></div>
-        <div className="steps-heading"><h2 id="steps-title">Od odczytu<br />do decyzji.</h2><p>To zestawienie jest orientacyjne. Gdy znajdziesz interesujący termin, otwórz źródło i potwierdź go bezpośrednio u operatora.</p></div>
-        <div className="steps-grid"><article className="step-card"><span className="step-number">01</span><h3>Ustaw kryteria</h3><p>Wybierz kategorię i początkową datę wyszukiwania.</p></article><article className="step-card is-dark"><span className="step-number">02</span><h3>Porównaj dane</h3><p>Panel pokazuje najwcześniejszy wpis znaleziony w publicznym źródle.</p></article><article className="step-card"><span className="step-number">03</span><h3>Potwierdź termin</h3><p>Otwórz źródło i sprawdź, czy miejsce jest nadal dostępne.</p></article></div>
+      <section className="guidance-section" id="jak-czytac" aria-labelledby="guidance-title">
+        <div className="guidance-intro"><p className="section-kicker">WAŻNE PRZED ZAPARKOWANIEM</p><h2 id="guidance-title">Mapa pomaga.<br /><em>Znaki decydują.</em></h2></div>
+        <div className="guidance-copy"><p>Pokazujemy wyłącznie parkingi i miejsca przyuliczne oznaczone w OpenStreetMap. Baza może być niepełna albo nieaktualna — sprawdź oznakowanie oraz zasady postoju bezpośrednio na miejscu.</p><p>Nie oznaczamy chodników jako miejsc parkingowych: sama szerokość chodnika na mapie nie potwierdza, że postój jest dozwolony. Prognoza szansy jest orientacyjna, oparta na typie i podanej pojemności parkingu oraz wybranej porze; nie korzysta z pomiaru zajętości.</p></div>
       </section>
 
-      <footer className="site-footer"><div><span className="footer-label">Miejsce egzaminu</span><strong>ODTJ Tomaszowo</strong><span>ul. Leśna 20 · 68-114 Tomaszowo</span></div><a href={SOURCE_URL} target="_blank" rel="noreferrer">Źródło danych SPEED <ArrowUpRight size={16} /></a><div className="footer-disclaimer"><Info size={16} /><span>Dane są orientacyjne i mogą zniknąć po aktualizacji strony źródłowej.</span></div></footer>
+      <footer className="site-footer"><a className="footer-brand" href="/">zegarek<span>.</span>tech</a><span>Mapa orientacyjna dla Żar · ul. Jana Długosza</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></footer>
     </main>
   )
 }

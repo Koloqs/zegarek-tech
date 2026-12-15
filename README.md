@@ -1,23 +1,31 @@
 # zegarek.tech
 
-Prosty zegarek online przygotowany jako pierwsza wersja strony pod domenę
-`zegarek.tech`.
+Responsywna mapa miejsc parkingowych w okolicy Zespołu Szkół Ekonomicznych w
+Żarach (ul. Jana Długosza 23). Pokazuje parkingi i oznaczone parkowanie przy
+drodze znalezione w OpenStreetMap w promieniu 500 m.
 
-## Funkcje
+## Jak działa
 
-- aktualny czas dla Polski,
-- data w formacie polskim,
-- analogowy zegar z sekundnikiem,
-- zegary światowe dla kilku miast,
-- jasny i ciemny motyw zapisywany w `localStorage`,
-- responsywny układ dla telefonu i komputera,
-- statyczny frontend bez backendu i płatnych usług.
+- Mapa i oznaczenia parkingów są pobierane z OpenStreetMap.
+- Adres szkoły jest wyszukiwany w publicznym Nominatim, a obiekty parkingowe w
+  publicznym Overpass API.
+- Kolorowa skala szansy na wolne miejsce jest wyłącznie orientacyjnym
+  oszacowaniem na podstawie typu i pojemności obiektu oraz wybranego dnia i
+  godziny. Nie są dostępne dane o zajętości w czasie rzeczywistym.
+- Oznaczenia mapowe mogą być niepełne lub nieaktualne. Mapa nie potwierdza
+  legalności postoju; należy sprawdzić znaki i lokalne warunki na miejscu.
+- Chodniki nie są oznaczane jako miejsca do parkowania, ponieważ sama mapa nie
+  potwierdza ich szerokości ani spełnienia warunków prawnych.
+- Kafelki i biblioteka Leaflet pochodzą z bezpłatnych publicznych serwisów.
+  Dane OpenStreetMap są udostępniane na licencji ODbL z atrybucją widoczną na
+  mapie.
 
 ## Technologie
 
 - React
 - TypeScript
 - Vite
+- Leaflet
 
 ## Lokalnie
 
@@ -29,18 +37,9 @@ npm run dev
 ## Build produkcyjny
 
 ```bash
+npm run lint
 npm run build
 ```
 
-Gotowe pliki do hostingu znajdują się po buildzie w katalogu `dist`.
-
-## Azure Static Web Apps
-
-Rekomendowana konfiguracja:
-
-- App location: `/`
-- API location: puste
-- Output location: `dist`
-
-Po podpięciu repozytorium GitHub do Azure Static Web Apps każdy push na `main`
-może automatycznie publikować nową wersję strony.
+Gotowe pliki statyczne znajdują się po buildzie w katalogu `dist`. Do
+wyświetlenia mapy wymagane jest połączenie z publicznymi usługami OpenStreetMap.
