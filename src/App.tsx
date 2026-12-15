@@ -171,8 +171,8 @@ function todayValue() {
 
 async function findSchoolLocation(signal: AbortSignal): Promise<Coordinates> {
   const searches = [
-    new URLSearchParams({ format: 'jsonv2', limit: '1', street: 'Długosza 23', city: 'Żary', country: 'Polska' }),
-    new URLSearchParams({ format: 'jsonv2', limit: '1', q: 'Długosza 23, 68-200 Żary, Polska' }),
+    new URLSearchParams({ format: 'jsonv2', limit: '1', street: '23 Jana Długosza', postalcode: '68-200', city: 'Żary', country: 'Poland' }),
+    new URLSearchParams({ format: 'jsonv2', limit: '1', q: 'Jana Długosza 23, 68-200 Żary, Poland' }),
   ]
 
   for (const [index, search] of searches.entries()) {
