@@ -66,7 +66,10 @@ declare global {
 }
 
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search'
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter'
+const OVERPASS_URLS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+]
 const SEARCH_RADIUS_METERS = 500
 const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 let leafletPromise: Promise<LeafletNamespace> | null = null
@@ -191,6 +194,34 @@ async function findSchoolLocation(signal: AbortSignal): Promise<Coordinates> {
   throw new Error('Nie udało się znaleźć adresu ul. Długosza 23 w Żarach w OpenStreetMap.')
 }
 
+async function fetchParkingElements(query: string, signal: AbortSignal): Promise<OsmElement[]> {
+  let lastError = new Error('Publiczna mapa OSM chwilowo nie odpowiada.')
+
+  for (const endpoint of OVERPASS_URLS) {
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        signal,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: new URLSearchParams({ data: query }),
+      })
+      if (!response.ok) {
+        lastError = new Error('Publiczna mapa OSM chwilowo nie odpowiada.')
+        continue
+      }
+
+      const data = await response.json() as { elements?: OsmElement[] }
+      if (Array.isArray(data.elements)) return data.elements
+      lastError = new Error('Źródło mapy zwróciło nieprawidłowe dane.')
+    } catch (error) {
+      if (signal.aborted) throw error
+      lastError = error instanceof Error ? error : new Error('Nie udało się pobrać danych mapy.')
+    }
+  }
+
+  throw lastError
+}
+
 function getMapColor(availability: Availability) {
   if (availability.level === 'restricted') return '#756b69'
   if (availability.level === 'high') return '#16845b'
@@ -237,18 +268,10 @@ function App() {
         if (!active) return
         setSchool(schoolPoint)
 
-        const query = `[out:json][timeout:25];(nwr(around:550,${schoolPoint.lat},${schoolPoint.lon})["amenity"="parking"];nwr(around:550,${schoolPoint.lat},${schoolPoint.lon})["parking"="street_side"];way(around:550,${schoolPoint.lat},${schoolPoint.lon})["parking:lane:both"];way(around:550,${schoolPoint.lat},${schoolPoint.lon})["parking:lane:left"];way(around:550,${schoolPoint.lat},${schoolPoint.lon})["parking:lane:right"];);out tags center geom;`
-        const parkingResponse = await fetch(OVERPASS_URL, {
-          method: 'POST',
-          signal: controller.signal,
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-          body: new URLSearchParams({ data: query }),
-        })
-        if (!parkingResponse.ok) throw new Error('Publiczna mapa OSM chwilowo nie odpowiada.')
-        const parkingData = await parkingResponse.json() as { elements?: OsmElement[] }
-        if (!Array.isArray(parkingData.elements)) throw new Error('Źródło mapy zwróciło nieprawidłowe dane.')
+        const query = `[out:json][timeout:25];(nwr(around:550,${schoolPoint.lat},${schoolPoint.lon})["amenity"="parking"];nwr(around:550,${schoolPoint.lat},${schoolPoint.lon})["parking"="street_side"];way(around:550,${schoolPoint.lat},${schoolPoint.lon})["parking:lane:both"~"."];way(around:550,${schoolPoint.lat},${schoolPoint.lon})["parking:lane:left"~"."];way(around:550,${schoolPoint.lat},${schoolPoint.lon})["parking:lane:right"~"."];);out tags center geom;`
+        const parkingElements = await fetchParkingElements(query, controller.signal)
         if (!active) return
-        setSpots(getParkingSpots(parkingData.elements, schoolPoint))
+        setSpots(getParkingSpots(parkingElements, schoolPoint))
         setLastUpdated(new Intl.DateTimeFormat('pl-PL', { hour: '2-digit', minute: '2-digit' }).format(new Date()))
         setLoadingState('ready')
       } catch (error) {

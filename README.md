@@ -8,7 +8,8 @@ drodze znalezione w OpenStreetMap w promieniu 500 m.
 
 - Mapa i oznaczenia parkingów są pobierane z OpenStreetMap.
 - Adres szkoły jest wyszukiwany w publicznym Nominatim, a obiekty parkingowe w
-  publicznym Overpass API.
+  publicznym Overpass API. W razie niedostępności głównego endpointu mapa
+  próbuje także publicznego mirroru Overpass.
 - Kolorowa skala szansy na wolne miejsce jest wyłącznie orientacyjnym
   oszacowaniem na podstawie typu i pojemności obiektu oraz wybranego dnia i
   godziny. Nie są dostępne dane o zajętości w czasie rzeczywistym.
