@@ -65,7 +65,6 @@ declare global {
   }
 }
 
-const SCHOOL_ADDRESS = 'Zespół Szkół Ekonomicznych, Jana Długosza 23, Żary, Polska'
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search'
 const OVERPASS_URL = 'https://overpass-api.de/api/interpreter'
 const SEARCH_RADIUS_METERS = 500
@@ -170,6 +169,28 @@ function todayValue() {
   return localTime.toISOString().slice(0, 10)
 }
 
+async function findSchoolLocation(signal: AbortSignal): Promise<Coordinates> {
+  const searches = [
+    new URLSearchParams({ format: 'jsonv2', limit: '1', street: '23 Jana Długosza', postalcode: '68-200', city: 'Żary', country: 'Poland' }),
+    new URLSearchParams({ format: 'jsonv2', limit: '1', q: 'Jana Długosza 23, 68-200 Żary, Poland' }),
+  ]
+
+  for (const [index, search] of searches.entries()) {
+    if (index > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, 1100))
+    const geocodeUrl = new URL(NOMINATIM_URL)
+    geocodeUrl.search = search.toString()
+    const response = await fetch(geocodeUrl, { signal, headers: { 'Accept-Language': 'pl' } })
+    if (!response.ok) throw new Error('Nie udało się wyszukać adresu ZSE w publicznej mapie.')
+    const locations = await response.json() as Array<{ lat?: string; lon?: string }>
+    const location = Array.isArray(locations) ? locations[0] : undefined
+    const lat = Number(location?.lat)
+    const lon = Number(location?.lon)
+    if (Number.isFinite(lat) && Number.isFinite(lon)) return { lat, lon }
+  }
+
+  throw new Error('Nie udało się znaleźć adresu ul. Długosza 23 w Żarach w OpenStreetMap.')
+}
+
 function getMapColor(availability: Availability) {
   if (availability.level === 'restricted') return '#756b69'
   if (availability.level === 'high') return '#16845b'
@@ -212,18 +233,7 @@ function App() {
 
     async function loadParkingData() {
       try {
-        const geocodeUrl = new URL(NOMINATIM_URL)
-        geocodeUrl.searchParams.set('format', 'jsonv2')
-        geocodeUrl.searchParams.set('limit', '1')
-        geocodeUrl.searchParams.set('q', SCHOOL_ADDRESS)
-        const geocodeResponse = await fetch(geocodeUrl, { signal: controller.signal, headers: { 'Accept-Language': 'pl' } })
-        if (!geocodeResponse.ok) throw new Error('Nie udało się znaleźć adresu szkoły.')
-        const locations = await geocodeResponse.json() as Array<{ lat: string; lon: string }>
-        const location = locations[0]
-        if (!location || !Number.isFinite(Number(location.lat)) || !Number.isFinite(Number(location.lon))) {
-          throw new Error('Nie udało się ustalić położenia ZSE w Żarach.')
-        }
-        const schoolPoint = { lat: Number(location.lat), lon: Number(location.lon) }
+        const schoolPoint = await findSchoolLocation(controller.signal)
         if (!active) return
         setSchool(schoolPoint)
 
