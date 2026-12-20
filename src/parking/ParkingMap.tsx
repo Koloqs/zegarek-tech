@@ -16,9 +16,9 @@ const attribution = `© <a href="${OSM_COPYRIGHT}">OpenStreetMap</a>`
 function parkingIcon(spot: Spot, point = false) {
   const { symbol, color } = STATUSES[spot.legality.status]
   const element = document.createElement('span')
-  element.className = 'parking-mark'
-  element.style.setProperty('--pin', color)
-  element.textContent = symbol
+  element.className = `parking-mark ${spot.legality.status}`
+  element.style.setProperty('--pin', spot.kind === 'sidewalk' ? '#245d79' : color)
+  element.textContent = spot.kind === 'sidewalk' ? '↟' : symbol
   return L.divIcon({
     className: `parking-pin pin-${spot.kind}${spot.side ? ` pin-${spot.side}` : ''}${point ? ' pin-component' : ''}`,
     html: element, iconSize: [44, 44], iconAnchor: [22, 22],
@@ -126,14 +126,14 @@ export default function ParkingMap({ spots, selectedId, focusId, onSelect }: Pro
       const paths: L.Path[] = []
       const markers: L.Marker[] = []
       const { color, label } = STATUSES[spot.legality.status]
-      const pathStyle = { color, fillColor: color, weight: 2, fillOpacity: 0.21, bubblingMouseEvents: false }
+      const pathStyle = { color: spot.kind === 'sidewalk' ? '#245d79' : color, fillColor: color, weight: 2, fillOpacity: 0.21, bubblingMouseEvents: false }
       for (const area of spot.geometry.areas) {
         paths.push(L.polygon([area.outer, ...area.holes].map(ring => ring.map(latLng)), pathStyle))
       }
       for (const line of spot.geometry.lines) {
         paths.push(L.polyline(line.map(latLng), {
           ...pathStyle, weight: 5, opacity: 0.83,
-          dashArray: spot.kind === 'context' ? '2 7' : spot.kind === 'street' || spot.geometry.incomplete ? '7 6' : undefined,
+          dashArray: spot.kind === 'sidewalk' ? '2 5' : spot.kind === 'context' ? '2 7' : spot.kind === 'street' || spot.geometry.incomplete ? '7 6' : undefined,
           dashOffset: spot.side === 'right' ? '6' : '0',
         }))
       }

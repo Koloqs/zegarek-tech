@@ -1,6 +1,8 @@
 import { SCHOOL, RADIUS, PARKING_TYPES } from './config.ts'
 
 const scope = `(around:${RADIUS + 200},${SCHOOL.lat},${SCHOOL.lon})`
+export const STREET_SURVEY_RADIUS = 200
+const nearSchool = `(around:${STREET_SURVEY_RADIUS + 80},${SCHOOL.lat},${SCHOOL.lon})`
 const parkingTypes = Object.keys(PARKING_TYPES).join('|')
 export const STREET_HIGHWAYS = 'residential|unclassified|tertiary|secondary|primary|living_street'
 const roadKeys = '^(parking:(left|right|both)(:.*)?|parking:(lane|condition|orientation|restriction|conditional)(:.*)?)$'
@@ -22,6 +24,8 @@ is_in(${SCHOOL.lat},${SCHOOL.lon})->.containing;
   rel(pivot.containing)["parking"~"^(${parkingTypes})$"];
   way${scope}["name"]["highway"~"^(${STREET_HIGHWAYS})$"][~"^oneway(:(motorcar|motor_vehicle|vehicle))?$"~"^(yes|1|true|-1|reverse)$"];
   way${scope}["name"]["highway"~"^(${STREET_HIGHWAYS})$"][~"^sidewalk(:(left|right|both))?$"~"^(yes|both|left|right|separate)$"];
+  way${nearSchool}["name"]["highway"~"^(${STREET_HIGHWAYS})$"];
+  way${nearSchool}["highway"="footway"]["footway"="sidewalk"];
 )->.parking;
 rel.parking->.relations;
 (.parking; .relations >>;);
