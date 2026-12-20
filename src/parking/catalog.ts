@@ -5,6 +5,7 @@ import { verifications } from './verified-spots.ts'
 import { clipLinesToRadius, coveredByArea, locateGeometry, readGeometry } from './geometry.ts'
 import type { Geometry, Osm, Tags } from './geometry.ts'
 import { record, STREET_HIGHWAYS, STREET_SURVEY_RADIUS } from './overpass.ts'
+import type { LocalObservation } from './wroclawska-observations.ts'
 
 export const KINDS = { lot: 'Parking', space: 'Stanowisko', street: 'Odcinek ulicy', site: 'Grupa miejsc', context: 'Odcinek do sprawdzenia', sidewalk: 'Chodnik' }
 type Kind = keyof typeof KINDS
@@ -149,7 +150,7 @@ function normalize(element: Osm, tags: Tags, kind: Kind, geometry: Geometry, now
   const key = objectKey(element)
   const context = kind === 'context' || kind === 'sidewalk'
   const id = context ? `${key}:${kind}` : side && side !== 'unspecified' ? `${key}:${side}` : key
-  const documentedOrientation = orientations[tags.orientation ?? tags['parking:orientation']]
+  const documentedOrientation = orientations[tags.orientation ?? tags['parking:orientation']] || null
   const observed = (context ? roadObservations : parkingObservations)[key]
   const observation = observed?.osmUpdatedAt === element.timestamp ? observed : undefined
   const orientationSource = documentedOrientation ? undefined : observation?.orientation
@@ -191,7 +192,30 @@ function normalize(element: Osm, tags: Tags, kind: Kind, geometry: Geometry, now
   }
 }
 
-export type Spot = NonNullable<ReturnType<typeof normalize>>
+type OsmSpot = NonNullable<ReturnType<typeof normalize>>
+export type Spot = Omit<OsmSpot, 'osm'> & { osm?: OsmSpot['osm']; local?: LocalObservation }
+
+function normalizeLocal(local: LocalObservation): Spot | null {
+  const { id, name, kind, line } = local
+  const bay = kind === 'lot'
+  const geometry: Geometry = { points: [], areas: [], lines: [line], incomplete: false }
+  const position = locateGeometry(geometry)
+  if (!position.qualifies || !position.anchor) return null
+  const typeLabel = bay ? PARKING_TYPES.street_side : KINDS.sidewalk
+  return {
+    id, name, kind, typeLabel, local, geometry, point: position.anchor, distance: position.distance,
+    crossesBoundary: position.outside, accessible: false, reserved: false, disabledCapacity: null,
+    capacity: null, orientation: bay ? orientations.parallel : null, orientationSource: bay ? 'parallel' : undefined,
+    tags: bay ? { parking: 'street_side' } : {},
+    legality: {
+      ...classify({}, '', false, true),
+      status: 'onsite',
+      reason: bay ? 'Na ortofotomapie widać poszerzenie przy jezdni. Aktualne zasady postoju i dostęp wymagają sprawdzenia na miejscu.'
+        : 'To odcinek chodnika do oceny na miejscu. Sprawdź oznakowanie, ustawienie pojazdu i wolne przejście dla pieszych.',
+    },
+    oneWay: false, sidewalk: 'Brak danych', sidewalkWidth: undefined, side: undefined, trafficSide: undefined, observation: undefined,
+  }
+}
 
 function sameFacility(a: Spot, b: Spot) {
   if (a.kind !== 'lot' || b.kind !== 'lot' || a.name !== b.name || !a.tags.name
@@ -200,7 +224,7 @@ function sameFacility(a: Spot, b: Spot) {
   return Object.entries(a.tags).every(([key, value]) => b.tags[key] === value)
 }
 
-export function buildCatalog(elements: unknown[], now = Date.now()) {
+export function buildCatalog(elements: unknown[], now = Date.now(), localObservations: LocalObservation[] = []) {
   const index = new Map<string, Osm>()
   for (const raw of elements) {
     if (!record(raw) || !['node', 'way', 'relation'].some(type => raw.type === type)
@@ -243,10 +267,17 @@ export function buildCatalog(elements: unknown[], now = Date.now()) {
       if (spot) spots.push(spot)
     }
   }
+  const sidewalkReviews: Spot[] = []
+  for (const local of localObservations) {
+    const spot = normalizeLocal(local)
+    if (spot?.kind === 'sidewalk') sidewalkReviews.push(spot)
+    else if (spot) spots.push(spot)
+  }
   return {
     spots: spots.filter(spot => !spots.some(other => other !== spot && sameFacility(spot, other)))
       .sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id)),
     roads: roads.sort((a, b) => a.distance - b.distance || a.name.localeCompare(b.name, 'pl')),
+    sidewalkReviews,
     withoutGeometry,
   }
 }
@@ -256,7 +287,7 @@ export const FILTERS = {
   prohibited: 'Zakaz lub brak dostępu', onsite: 'Sprawdź na miejscu',
   public: 'Publiczne', private: 'Prywatne', accessible: 'Dla osób z niepełnosprawnościami',
   free: 'Bezpłatne', paid: 'Płatne',
-  parallel: 'Równoległe', roadway: 'Na jezdni', kerb: 'Na chodniku (także częściowo)',
+  parallel: 'Równoległe', roadway: 'Na jezdni', kerb: 'Chodniki i postój na chodniku',
   bay: 'Zatoki parkingowe', roads: 'Ulice do sprawdzenia',
 }
 
@@ -271,7 +302,7 @@ export function filterSpots(spots: Spot[], filter: Filter, query: string) {
     const match = filter === 'all' || filter === 'roads' && (spot.kind === 'context' || spot.kind === 'sidewalk')
       || filter === 'parallel' && spot.orientation === orientations.parallel
       || filter === 'roadway' && spot.tags.parking === 'lane'
-      || filter === 'kerb' && ['on_kerb', 'half_on_kerb'].includes(spot.tags.parking)
+      || filter === 'kerb' && (spot.kind === 'sidewalk' || ['on_kerb', 'half_on_kerb'].includes(spot.tags.parking))
       || filter === 'bay' && ['street_side', 'layby'].includes(spot.tags.parking) || filter === legality.status || filter === legality.access
       || filter === legality.fee || filter === 'paid' && legality.canCharge || filter === 'accessible' && spot.accessible
     return match && (!search || strip(`${spot.name} ${spot.typeLabel} ${spot.orientation ?? ''} ${KINDS[spot.kind]}`).includes(search))

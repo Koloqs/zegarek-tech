@@ -17,6 +17,12 @@ dotyczącymi organizacji oraz utrzymania dróg.
 | Podwale | 2 | Jedna zatoka z układem prostopadłym widocznym na obrazie. W drugiej układ prostopadły pochodzi z OSM, a drzewa zasłaniają część obrysu |
 | Jana Długosza przy PKP | 3 | Przy wschodnim końcu przejścia widać układ prostopadły. W dwóch pozostałych granice stanowisk lub ich przeznaczenie wymagają oględzin |
 
+Przy Wrocławskiej 21 dodatkowo zaznaczono przybliżony przebieg zatoczki
+przy Banku Spółdzielczym. Na ortofotomapie widać poszerzenie po północnej
+stronie jezdni. Bank wskazuje parking przy oddziale, bez planu lub zasad
+dostępu dla tej zatoczki. Widok „Chodniki” pokazuje dwa odcinki w tym
+rejonie, na których znaki i wolne przejście wymagają oceny na miejscu.
+
 W szczegółach zatok są linki do odpowiadających im fragmentów ortofotomapy.
 Informacja o układzie zatoki nie zmienia statusu legalności. Wykaz miasta
 dotyczy miejsc oznaczonych jako płatne. Archiwalna informacja powiatu
@@ -52,6 +58,7 @@ nie miały dostępnych zdjęć badanego odcinka.
 - [ZDP Żary — wykaz dróg, w tym 4602F i 4605F](https://zdp.zary.pl/)
 - [BIP Powiatu Żarskiego — zatwierdzanie projektów organizacji ruchu](https://bip.powiatzary.pl/system/obj/1636_organizacjaruchu_1.pdf)
 - [ZSE Żary — deklaracja dostępności architektonicznej](https://zse.zary.pl/dostepnosc/)
+- [Bank Spółdzielczy w Iłowej — oddział Żary, Wrocławska 21](https://www.bsilowa.pl/placowki)
 - [Powiat Żarski — archiwalny opis organizacji ruchu przy PKP, s. 46](https://www.powiatzary.pl/system/obj/1163_10_lat_powiatu_zarskiego.pdf#page=46)
 - [UM Żary — opłaty w strefie](https://zary.pl/nowe-zasady-parkowania-i-nowa-forma-platnosci/)
 - [Prawo o ruchu drogowym, art. 46–49](https://eli.gov.pl/eli/DU/1997/602/ogl)

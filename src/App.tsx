@@ -7,6 +7,7 @@ import type { Filter, Spot } from './parking/catalog.ts'
 import { STATUSES } from './parking/legality.ts'
 import type { Status } from './parking/legality.ts'
 import { useSnapshot } from './parking/snapshot.ts'
+import { wroclawskaObservations } from './parking/wroclawska-observations.ts'
 import './App.css'
 
 const date = new Intl.DateTimeFormat('pl-PL', { dateStyle: 'medium', timeZone: 'Europe/Warsaw' })
@@ -37,7 +38,7 @@ function SpotDetail({ spot, close }: { spot: Spot; close: () => void }) {
     </div>
     <dl className="spot-facts">
       <div><dt>Typ</dt><dd>{spot.typeLabel}</dd></div>
-      {sidewalk ? <div><dt>Szerokość wg OSM</dt><dd>{spot.sidewalkWidth ?? 'Brak pomiaru'}</dd></div> : context ? <>
+      {sidewalk ? <div><dt>{osm ? 'Szerokość wg OSM' : 'Wolne przejście'}</dt><dd>{spot.sidewalkWidth ?? 'Brak pomiaru'}</dd></div> : context ? <>
         <div><dt>Kierunek ruchu wg OSM</dt><dd>{spot.oneWay ? 'Jednokierunkowy' : 'Brak potwierdzonego ruchu jednokierunkowego'}</dd></div>
         <div><dt>Chodnik wg OSM</dt><dd>{spot.sidewalk}</dd></div>
       </> : <>
@@ -49,13 +50,14 @@ function SpotDetail({ spot, close }: { spot: Spot; close: () => void }) {
       {spot.orientation && <div><dt>Ustawienie</dt><dd>{spot.orientation} {spot.orientationSource && '(odczyt z ortofotomapy)'}</dd></div>}
       {spot.accessible && <div><dt>Miejsca dla osób z niepełnosprawnościami</dt><dd>{spot.disabledCapacity ?? 'Oznaczone w OSM'}</dd></div>}
     </dl>
-    {(spot.observation || legality.conditions.length > 0 || spot.crossesBoundary || spot.geometry.incomplete || spot.kind === 'street' || context) && <div className="detail-notes">
+    {(spot.local || spot.observation || legality.conditions.length > 0 || spot.crossesBoundary || spot.geometry.incomplete || spot.kind === 'street' || context) && <div className="detail-notes">
       <h3>Zasady i uwagi</h3>
       <ul>
         {legality.conditions.map(condition => <li key={condition}>{condition}</li>)}
         {spot.crossesBoundary && <li>Część geometrii wykracza poza granicę 500 m.</li>}
         {spot.geometry.incomplete && <li>Pokazano dostępne fragmenty geometrii.</li>}
         {spot.observation && <li>{spot.observation.note}</li>}
+        {spot.local && <li>{spot.local.note}</li>}
         {spot.kind === 'street' && <li>Linia wskazuje odcinek drogi opisany tagiem parkowania. Dokładne położenie stanowisk jest nieznane.</li>}
         {context && <>
           {!sidewalk && legality.status !== 'prohibited' && <li>Na jezdni sprawdź zakazy, skrzyżowania, przejścia i wjazdy. Pojazd musi być widoczny i nie może utrudniać ruchu.</li>}
@@ -67,11 +69,19 @@ function SpotDetail({ spot, close }: { spot: Spot; close: () => void }) {
     </div>}
     <div className="detail-source">
       <strong>Źródło i pewność</strong>
-      {!context && <p>{legality.certainty}. {legality.basis === 'inferred' ? 'Klasyfikacja na podstawie zakresu i kompletności tagów OSM.'
+      {!context && !spot.local && <p>{legality.certainty}. {legality.basis === 'inferred' ? 'Klasyfikacja na podstawie zakresu i kompletności tagów OSM.'
         : legality.basis === 'osm' ? 'Ograniczenia z tagów OSM wymagają porównania z oznakowaniem.' : 'Klasyfikacja wykorzystuje udokumentowane ustalenie.'}</p>}
-      <p>Ostatnia edycja obiektu OSM · {osm.updatedAt ? formatDate(osm.updatedAt) : 'brak daty'}</p>
-      <a href={`https://www.openstreetmap.org/${osm.type}/${osm.id}`} target="_blank" rel="noreferrer">Otwórz obiekt w OpenStreetMap <ArrowUpRight size={15} /></a>
+      {osm && <>
+        <p>Ostatnia edycja obiektu OSM · {osm.updatedAt ? formatDate(osm.updatedAt) : 'brak daty'}</p>
+        <a href={`https://www.openstreetmap.org/${osm.type}/${osm.id}`} target="_blank" rel="noreferrer">Otwórz obiekt w OpenStreetMap <ArrowUpRight size={15} /></a>
+      </>}
       {spot.observation && <p><a href={spot.observation.url} target="_blank" rel="noreferrer">Ortofotomapa GUGiK · obserwacja z 20 gru 2026 <ArrowUpRight size={15} /></a></p>}
+      {spot.local && <>
+        <p><a href={spot.local.url} target="_blank" rel="noreferrer">Ortofotomapa GUGiK · obserwacja z {formatDate(spot.local.checkedAt)} <ArrowUpRight size={15} /></a></p>
+        {spot.local.sources?.map(source => <p key={source.url}>
+          <a href={source.url} target="_blank" rel="noreferrer">{source.label} <ArrowUpRight size={15} /></a>
+        </p>)}
+      </>}
       {legality.verification && <>
         <p><a href={legality.verification.url} target="_blank" rel="noreferrer">{legality.verification.label} <ArrowUpRight size={15} /></a></p>
         <p>Data sprawdzenia źródła · {formatDate(legality.verification.checkedAt)}</p>
@@ -90,9 +100,14 @@ function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [focusId, setFocusId] = useState<{ id: string } | null>(null)
   const lastTrigger = useRef<HTMLElement | null>(null)
-  const catalog = useMemo(() => buildCatalog(snapshot?.elements ?? []), [snapshot])
+  const catalog = useMemo(() => buildCatalog(snapshot?.elements ?? [], Date.now(), wroclawskaObservations), [snapshot])
   const roadMode = filter === 'roads'
-  const visible = useMemo(() => filterSpots(roadMode ? catalog.roads : catalog.spots, filter, query), [catalog, filter, query, roadMode])
+  const sidewalkMode = filter === 'kerb'
+  const visible = useMemo(() => {
+    const entries = roadMode ? catalog.roads : sidewalkMode || filter === 'all' && query.trim()
+      ? [...catalog.spots, ...catalog.sidewalkReviews] : catalog.spots
+    return filterSpots(entries, filter, query)
+  }, [catalog, filter, query, roadMode, sidewalkMode])
   const selected = visible.find(spot => spot.id === selectedId)
   const stale = snapshot && Date.now() - Date.parse(snapshot.osmBase) > SNAPSHOT_MAX_AGE
 
@@ -162,13 +177,15 @@ function App() {
           onClick={() => changeFilter(filter === 'parallel' ? 'all' : 'parallel')}>Równoległe</button>
         <button className="quick-filter" type="button" aria-pressed={roadMode}
           onClick={() => changeFilter(roadMode ? 'all' : 'roads')}>Ulice do sprawdzenia</button>
+        <button className="quick-filter" type="button" aria-pressed={sidewalkMode}
+          onClick={() => changeFilter(sidewalkMode ? 'all' : 'kerb')}>Chodniki</button>
         {(filter !== 'all' || query) && <button className="text-button" type="button" onClick={reset}>Pokaż wszystkie</button>}
       </div>
       <div className="map-layout">
         <ParkingMap spots={visible} selectedId={selected?.id ?? null} focusId={focusId} onSelect={select} />
         <aside className="parking-panel" aria-label="Katalog miejsc">
           <div className="panel-heading">
-            <h2>{roadMode ? 'Ulice do sprawdzenia' : 'Miejsca na mapie'}</h2>
+            <h2>{roadMode ? 'Ulice do sprawdzenia' : sidewalkMode ? 'Chodniki i postój' : 'Miejsca na mapie'}</h2>
             <span className="spot-count" aria-live="polite" aria-label={`Liczba obiektów: ${visible.length}`}>{visible.length}</span>
           </div>
           <div className="data-status" role="status">
@@ -180,7 +197,8 @@ function App() {
             {catalog.withoutGeometry > 0 && <span>OSM zwrócił obiekty bez geometrii pozwalającej sprawdzić, czy leżą w promieniu.</span>}
           </div>
           {roadMode && <p className="road-note">Sprawdzony obszar to 200 m od ZSE. Niebieskie linie pokazują osobno zmapowane chodniki. Na pobliskich ulicach sprawdź znaki i wolne przejście.</p>}
-          <ul className="spot-list" aria-label={roadMode ? 'Lista odcinków ulic' : 'Lista obiektów parkingowych'}>
+          {sidewalkMode && <p className="road-note">Niebieskie linie wskazują chodniki do sprawdzenia. Przed postojem sprawdź oznakowanie i co najmniej 1,5 m wolnego przejścia dla pieszych.</p>}
+          <ul className="spot-list" aria-label={roadMode ? 'Lista odcinków ulic' : sidewalkMode ? 'Lista chodników i miejsc postojowych' : 'Lista obiektów parkingowych'}>
             {visible.map(spot => <li key={spot.id}>
               <button type="button" className="spot-card" aria-expanded={selected?.id === spot.id} onClick={() => select(spot.id, true)}>
                 <span className={`spot-kind kind-${spot.kind}`} aria-hidden="true">{spot.kind === 'lot' ? 'P' : spot.kind === 'space' ? 'S' : spot.kind === 'street' ? '↔' : spot.kind === 'context' ? '!' : spot.kind === 'sidewalk' ? '↟' : 'G'}</span>
@@ -206,7 +224,7 @@ function App() {
       <div><span className="guidance-icon"><Info size={20} aria-hidden="true" /></span><h2 id="guidance-title">Zasady i źródła</h2></div>
       <details>
         <summary>Co obejmuje mapa?</summary>
-        <p>Gdy geometria przecina okrąg lub leży w jego wnętrzu, pokazujemy ją w całości. Odległości mierzymy w linii prostej do najbliższego fragmentu. Licznik obejmuje obiekty OSM, w tym parkingi zbiorcze i ich osobno zmapowane stanowiska.</p>
+        <p>Odległości mierzymy w linii prostej do najbliższego fragmentu. Licznik obejmuje obiekty OSM i uzupełnienia z ortofotomapy. Przybliżoną geometrię opisujemy w szczegółach miejsca.</p>
         <p>OSM opisuje infrastrukturę i może pomijać miejsca oraz aktualne zasady. Szczegóły obiektu pokazują źródło oceny i datę edycji. Dane o wolnych stanowiskach są niedostępne. Dane mapowe: <a href={OSM_COPYRIGHT}>OpenStreetMap, licencja ODbL</a>. Adres szkoły: <a href="https://zse.zary.pl/kontakt/">ZSE Żary</a>.</p>
       </details>
       <details>
