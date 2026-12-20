@@ -57,7 +57,13 @@ function SpotDetail({ spot, close }: { spot: Spot; close: () => void }) {
         : legality.basis === 'osm' ? 'Ograniczenia z tagów OSM wymagają porównania z oznakowaniem.' : 'Klasyfikacja wykorzystuje udokumentowane ustalenie.'}</p>
       <p>Ostatnia edycja obiektu OSM · {osm.updatedAt ? formatDate(osm.updatedAt) : 'brak daty'}</p>
       <a href={`https://www.openstreetmap.org/${osm.type}/${osm.id}`} target="_blank" rel="noreferrer">Otwórz obiekt w OpenStreetMap <ArrowUpRight size={15} /></a>
-      {legality.verification && <p><a href={legality.verification.url} target="_blank" rel="noreferrer">{legality.verification.label} <ArrowUpRight size={15} /></a> · {formatDate(legality.verification.checkedAt)}</p>}
+      {legality.verification && <>
+        <p><a href={legality.verification.url} target="_blank" rel="noreferrer">{legality.verification.label} <ArrowUpRight size={15} /></a></p>
+        <p>Data sprawdzenia źródła · {formatDate(legality.verification.checkedAt)}</p>
+        {legality.verification.sources?.map(source => <p key={source.url}>
+          <a href={source.url} target="_blank" rel="noreferrer">{source.label} <ArrowUpRight size={15} /></a>
+        </p>)}
+      </>}
     </div>
   </article>
 }

@@ -201,3 +201,23 @@ test('produkcyjny zrzut zawiera rzeczywiste parkingi i stanowiska w badanym prom
   assert.ok(spots.some(spot => spot.legality.status === 'unverified'))
   assert.ok(spots.every(spot => spot.distance <= 500.000001))
 })
+
+test('udokumentowane zasady obejmują tylko sprawdzone obiekty i wersje OSM', () => {
+  const now = Date.parse('2026-12-20T14:00:00Z')
+  const ids = ['way/1370923183', 'way/229337516']
+  const chosen = [
+    { ...way(1370923183, lot, box(10, 0, 20, 10)), timestamp: '2025-03-24T16:44:48Z' },
+    { ...way(229337516, lot, box(30, 0, 40, 10)), timestamp: '2026-08-18T17:09:00Z' },
+  ]
+  const verified = buildCatalog(chosen, now).spots
+  for (const spot of verified) {
+    assert.equal(spot.legality.status, 'conditional')
+    assert.equal(spot.legality.basis, 'verified')
+    assert.ok(spot.legality.verification.sources.length)
+  }
+  assert.deepEqual(filterSpots(verified, 'free', 'jankow').map(spot => spot.id), ids.slice(0, 1))
+  assert.deepEqual(filterSpots(verified, 'paid', 'kaczy rynek').map(spot => spot.id), ids.slice(1))
+  const changed = chosen.map(element => ({ ...element, timestamp: '2026-12-20T14:00:01Z' }))
+  assert.ok(buildCatalog(changed, now).spots.every(spot => spot.legality.status === 'unverified'))
+  assert.ok(buildCatalog(chosen, Date.parse('2027-06-22')).spots.every(spot => spot.legality.status === 'onsite'))
+})

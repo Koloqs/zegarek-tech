@@ -21,11 +21,9 @@ export type Verification = {
   conditions?: string[]
   access?: Access
   fee?: Fee
+  sources?: { label: string; url: string }[]
 }
 
-// Populate only when an official document or dated on-site inventory can be
-// matched to this exact OSM object (and side, where relevant).
-export const verifications: Record<string, Verification | undefined> = {}
 
 const banned = ['no', 'no_parking', 'no_stopping', 'prohibited', 'fire_lane']
 const useRestricted = ['customers', 'permit', 'residents', 'delivery', 'destination', 'employees',
@@ -88,7 +86,7 @@ export function classify(tags: Tags, parking: string, reserved: boolean, uncerta
   if (verification && Date.parse(verification.checkedAt) <= now && Date.parse(verification.validUntil) >= now) {
     return { status: verification.status, reason: verification.reason,
       conditions: verification.conditions ?? [], certainty: 'Ustalenie ze źródła zewnętrznego',
-      basis: 'verified' as const, canCharge: verification.fee === 'paid', fee: verification.fee ?? 'unknown', access: verification.access ?? 'unknown', verification }
+      basis: 'verified' as const, canCharge: verification.fee === 'paid' || verification.fee === 'conditional', fee: verification.fee ?? 'unknown', access: verification.access ?? 'unknown', verification }
   }
   const parkingException = hardBan && timeRules.some(([key]) => /^(parking|restriction|condition)(:|$)/.test(key))
   const accessException = (baseAccess === 'private' || banned.includes(vehicleAccess))

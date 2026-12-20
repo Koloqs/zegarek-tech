@@ -23,10 +23,12 @@ wyświetlana jest pełna znana geometria.
 - Warunki czasu, opłat i uprawnień wynikają z udokumentowanych danych.
   Zapisów typu `access:conditional` i `opening_hours` aplikacja nie
   wykorzystuje do orzekania, czy postój jest dozwolony w danej chwili.
-- Status potwierdzony wymaga aktualnego, niezależnego źródła przypisanego
-  do konkretnego obiektu w `src/parking/legality.ts`. W czasie uruchomienia
-  żaden obiekt nie ma takiego potwierdzenia. Przy parkowaniu na chodniku
-  lub niepełnej geometrii potrzebna jest weryfikacja na miejscu.
+- Ustalenie ze źródła zewnętrznego dotyczy konkretnego obiektu i jego
+  sprawdzonej wersji OSM. Rejestr w `src/parking/verified-spots.ts` zawiera
+  linki do źródeł i datę ponownej weryfikacji. Uchwała o strefie obejmuje
+  oznaczone stanowiska, więc zakres opłat trzeba odczytać z oznakowania.
+  Przy parkowaniu na chodniku lub niepełnej geometrii potrzebna jest
+  weryfikacja na miejscu.
 - Katalog pokazuje liczbę obiektów mapowych. Osobno odwzorowane stanowiska
   mogą należeć do parkingu zbiorczego. Obiektów bez jakichkolwiek znanych
   współrzędnych nie można umieścić na mapie ani zbadać pod kątem odległości.

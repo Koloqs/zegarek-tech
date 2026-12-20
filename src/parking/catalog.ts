@@ -1,5 +1,6 @@
 import { PARKING_TYPES } from './config.ts'
-import { classify, verifications } from './legality.ts'
+import { classify } from './legality.ts'
+import { verifications } from './verified-spots.ts'
 import { coveredByArea, locateGeometry, readGeometry } from './geometry.ts'
 import type { Geometry, Osm, Tags } from './geometry.ts'
 import { record } from './overpass.ts'
@@ -99,7 +100,7 @@ function objectKey(element: Osm) {
   return `${element.type}/${element.id}`
 }
 
-function normalize(element: Osm, tags: Tags, kind: Kind, geometry: Geometry, side?: Side) {
+function normalize(element: Osm, tags: Tags, kind: Kind, geometry: Geometry, now: number, side?: Side) {
   const position = locateGeometry(geometry)
   if (!position.qualifies || !position.anchor) return null
   const parking = tags.parking ?? ''
@@ -110,10 +111,12 @@ function normalize(element: Osm, tags: Tags, kind: Kind, geometry: Geometry, sid
   const accessible = reserved || ['yes', 'designated', 'only'].includes(tags.disabled)
     || tags['capacity:disabled'] === 'yes' || (disabledCapacity !== null && disabledCapacity > 0) || tags.parking_space === 'disabled'
   const typeLabel = parkingTypes[parking] ?? KINDS[kind]
-  const legality = classify(tags, parking, reserved, geometry.incomplete, verifications[id])
+  const verification = verifications[id]
+  const matched = verification?.osmUpdatedAt === element.timestamp ? verification : undefined
+  const legality = classify(tags, parking, reserved, geometry.incomplete, matched, now)
   return {
     id, osm: { type: element.type, id: element.id, updatedAt: element.timestamp },
-    name: element.tags?.name || (kind === 'space' && element.tags?.ref ? `Stanowisko ${element.tags.ref}` : typeLabel),
+    name: (legality.verification && matched?.name) || element.tags?.name || (kind === 'space' && element.tags?.ref ? `Stanowisko ${element.tags.ref}` : typeLabel),
     typeLabel, kind, side, geometry, point: position.anchor, distance: position.distance,
     crossesBoundary: position.outside, accessible, reserved, legality, disabledCapacity,
     capacity: capacity(tags.capacity), orientation: orientations[tags.orientation ?? tags['parking:orientation']] ?? null,
@@ -130,7 +133,7 @@ function sameFacility(a: Spot, b: Spot) {
   return Object.entries(a.tags).every(([key, value]) => b.tags[key] === value)
 }
 
-export function buildCatalog(elements: unknown[]) {
+export function buildCatalog(elements: unknown[], now = Date.now()) {
   const index = new Map<string, Osm>()
   for (const raw of elements) {
     if (!record(raw) || !['node', 'way', 'relation'].some(type => raw.type === type)
@@ -158,7 +161,7 @@ export function buildCatalog(elements: unknown[]) {
     const geometry = readGeometry(item, index, kind === 'street' || raw.area === 'no')
     if (!geometry.points.length && !geometry.lines.length && !geometry.areas.length) withoutGeometry++
     for (const { tags, side } of candidates) {
-      const spot = normalize(item, tags, kind, geometry, side)
+      const spot = normalize(item, tags, kind, geometry, now, side)
       if (spot) spots.push(spot)
     }
   }
