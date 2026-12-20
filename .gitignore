@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Parking snapshot cache and local browser checks
+.parking-cache/
+public/parking-data.json.tmp
+.playwright-cli/
+output/playwright/
