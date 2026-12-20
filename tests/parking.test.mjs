@@ -221,3 +221,45 @@ test('udokumentowane zasady obejmują tylko sprawdzone obiekty i wersje OSM', ()
   assert.ok(buildCatalog(changed, now).spots.every(spot => spot.legality.status === 'unverified'))
   assert.ok(buildCatalog(chosen, Date.parse('2027-06-22')).spots.every(spot => spot.legality.status === 'onsite'))
 })
+
+test('kierunek jazdy i chodnik trafiają do widoku ulic bez dodawania miejsc postojowych', () => {
+  const line = [[20, 0], [40, 0]]
+  const { spots, roads } = buildCatalog([
+    way(91, { name: 'Ratuszowa', highway: 'residential', oneway: '-1', 'sidewalk:right': 'yes' }, line),
+    way(92, { name: 'Rynek', highway: 'pedestrian', oneway: 'yes' }, line),
+    way(93, { name: 'Druga', highway: 'residential', oneway: 'yes', 'oneway:motorcar': 'no' }, line),
+    way(94, { name: 'Rondo', highway: 'residential', oneway: 'yes', junction: 'roundabout' }, line),
+    way(95, { name: 'Bez tagu', highway: 'residential' }, line),
+  ])
+  assert.equal(spots.length, 0)
+  assert.deepEqual(filterSpots(roads, 'roads', 'ratuszowa').map(road => road.id), ['way/91:context'])
+  assert.equal(roads.length, 1)
+  assert.equal(roads[0].oneWay, true)
+  assert.equal(roads[0].sidewalk, 'Po lewej stronie')
+  assert.equal(roads[0].legality.status, 'onsite')
+})
+
+test('starsze położenie zatoki i orientacja działają w filtrach, a strony odpowiadają kierunkowi jazdy', () => {
+  const line = [[20, 0], [40, 0]]
+  const { spots } = buildCatalog([
+    way(96, { name: 'Wrocławska', highway: 'residential', oneway: '-1', 'parking:lane:right:parallel': 'half_on_kerb' }, line),
+    way(97, { highway: 'residential', 'parking:lane:both:parallel': 'on_street' }, line),
+    way(98, { highway: 'residential', 'parking:lane:left': 'no', 'parking:lane:left:parallel': 'on_street' }, line),
+  ])
+  assert.deepEqual(filterSpots(spots, 'kerb', '').map(spot => spot.id), ['way/96:right'])
+  assert.deepEqual(filterSpots(spots, 'roadway', '').map(spot => spot.id), ['way/97:both'])
+  assert.equal(filterSpots(spots, 'parallel', 'wroclawska')[0].trafficSide, 'left')
+  assert.equal(spots.find(spot => spot.id === 'way/96:right').legality.status, 'onsite')
+  assert.equal(spots.find(spot => spot.id === 'way/98:left').legality.status, 'prohibited')
+})
+
+test('orientacja z ortofotomapy dotyczy tylko sprawdzonego obrysu i nie zmienia legalności', () => {
+  const bay = way(1535211645, { ...lot, parking: 'street_side' }, box(10, 0, 20, 10))
+  const correct = { ...bay, timestamp: '2026-07-04T14:50:25Z' }
+  const updated = { ...bay, timestamp: '2026-08-01T00:00:00Z' }
+  const before = filterSpots(buildCatalog([correct]).spots, 'parallel', 'wroclawska')
+  assert.equal(before.length, 1)
+  assert.equal(before[0].legality.status, 'unverified')
+  assert.ok(before[0].orientationSource.url.startsWith('https://mapy.geoportal.gov.pl/'))
+  assert.equal(filterSpots(buildCatalog([updated]).spots, 'parallel', '').length, 0)
+})

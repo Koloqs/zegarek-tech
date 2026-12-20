@@ -132,14 +132,15 @@ export default function ParkingMap({ spots, selectedId, focusId, onSelect }: Pro
       }
       for (const line of spot.geometry.lines) {
         paths.push(L.polyline(line.map(latLng), {
-          ...pathStyle, weight: 5, opacity: 0.83, dashArray: spot.kind === 'street' || spot.geometry.incomplete ? '7 6' : undefined,
+          ...pathStyle, weight: 5, opacity: 0.83,
+          dashArray: spot.kind === 'context' ? '2 7' : spot.kind === 'street' || spot.geometry.incomplete ? '7 6' : undefined,
           dashOffset: spot.side === 'right' ? '6' : '0',
         }))
       }
       for (const path of paths) path.addTo(layer)
       const points = spot.geometry.points.length > 0 ? spot.geometry.points : [spot.point]
       for (const point of points) {
-        const description = `${spot.name}${spot.side ? ` · ${SIDES[spot.side]}` : ''} · ${label}`
+        const description = `${spot.name}${spot.trafficSide ? ` · ${SIDES[spot.trafficSide]}` : ''} · ${label}`
         const marker = L.marker(latLng(point), { icon: parkingIcon(spot, points.length > 1), title: description, alt: description,
           zIndexOffset: spot.kind === 'space' ? 100 : 0 }).addTo(layer)
         markers.push(marker)

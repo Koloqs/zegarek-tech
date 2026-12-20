@@ -21,6 +21,7 @@ function StatusMark({ status }: { status: Status }) {
 
 function SpotDetail({ spot, close }: { spot: Spot; close: () => void }) {
   const { legality, osm } = spot
+  const context = spot.kind === 'context'
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [spot.id])
   return <article className="spot-detail" aria-labelledby="spot-heading">
@@ -35,28 +36,39 @@ function SpotDetail({ spot, close }: { spot: Spot; close: () => void }) {
     </div>
     <dl className="spot-facts">
       <div><dt>Typ</dt><dd>{spot.typeLabel}</dd></div>
-      <div><dt>Dostęp</dt><dd>{accessLabels[legality.access]}</dd></div>
-      <div><dt>Opłata</dt><dd>{feeLabels[legality.fee]}</dd></div>
-      <div><dt>Liczba stanowisk</dt><dd>{spot.capacity ?? 'Brak danych'}</dd></div>
-      {spot.side && <div><dt>Strona wg kierunku drogi w OSM</dt><dd>{SIDES[spot.side]}</dd></div>}
-      {spot.orientation && <div><dt>Ustawienie</dt><dd>{spot.orientation}</dd></div>}
+      {context ? <>
+        <div><dt>Kierunek ruchu wg OSM</dt><dd>{spot.oneWay ? 'Jednokierunkowy' : 'Brak potwierdzonego ruchu jednokierunkowego'}</dd></div>
+        <div><dt>Chodnik wg OSM</dt><dd>{spot.sidewalk}</dd></div>
+      </> : <>
+        <div><dt>Dostęp</dt><dd>{accessLabels[legality.access]}</dd></div>
+        <div><dt>Opłata</dt><dd>{feeLabels[legality.fee]}</dd></div>
+        <div><dt>Liczba stanowisk</dt><dd>{spot.capacity ?? 'Brak danych'}</dd></div>
+      </>}
+      {spot.trafficSide && <div><dt>{spot.oneWay ? 'Strona w kierunku jazdy' : 'Strona wg kierunku drogi w OSM'}</dt><dd>{SIDES[spot.trafficSide]}</dd></div>}
+      {spot.orientation && <div><dt>Ustawienie</dt><dd>{spot.orientation} {spot.orientationSource && '(odczyt z ortofotomapy)'}</dd></div>}
       {spot.accessible && <div><dt>Miejsca dla osób z niepełnosprawnościami</dt><dd>{spot.disabledCapacity ?? 'Oznaczone w OSM'}</dd></div>}
     </dl>
-    {(legality.conditions.length > 0 || spot.crossesBoundary || spot.geometry.incomplete || spot.kind === 'street') && <div className="detail-notes">
+    {(legality.conditions.length > 0 || spot.crossesBoundary || spot.geometry.incomplete || spot.kind === 'street' || context) && <div className="detail-notes">
       <h3>Zasady i uwagi</h3>
       <ul>
         {legality.conditions.map(condition => <li key={condition}>{condition}</li>)}
         {spot.crossesBoundary && <li>Część geometrii wykracza poza granicę 500 m.</li>}
         {spot.geometry.incomplete && <li>Pokazano dostępne fragmenty geometrii.</li>}
         {spot.kind === 'street' && <li>Linia wskazuje odcinek drogi opisany tagiem parkowania. Dokładne położenie stanowisk jest nieznane.</li>}
+        {context && <>
+          <li>Na jezdni sprawdź zakazy, skrzyżowania, przejścia i wjazdy. Pojazd musi być widoczny i nie może utrudniać ruchu.</li>
+          {spot.oneWay && <li>Na obszarze zabudowanym na ulicy jednokierunkowej ustawa przewiduje wyjątek od zakazu postoju przy lewej krawędzi. Nadal obowiązują pozostałe ograniczenia.</li>}
+          <li>Na drodze dla pieszych sprawdź oznakowanie, ustawienie pojazdu i wolne przejście o szerokości co najmniej 1,5 m. <a href="https://eli.gov.pl/eli/DU/1997/602/ogl">Art. 46–49 Prawa o ruchu drogowym</a></li>
+        </>}
       </ul>
     </div>}
     <div className="detail-source">
       <strong>Źródło i pewność</strong>
-      <p>{legality.certainty}. {legality.basis === 'inferred' ? 'Klasyfikacja na podstawie zakresu i kompletności tagów OSM.'
-        : legality.basis === 'osm' ? 'Ograniczenia z tagów OSM wymagają porównania z oznakowaniem.' : 'Klasyfikacja wykorzystuje udokumentowane ustalenie.'}</p>
+      {!context && <p>{legality.certainty}. {legality.basis === 'inferred' ? 'Klasyfikacja na podstawie zakresu i kompletności tagów OSM.'
+        : legality.basis === 'osm' ? 'Ograniczenia z tagów OSM wymagają porównania z oznakowaniem.' : 'Klasyfikacja wykorzystuje udokumentowane ustalenie.'}</p>}
       <p>Ostatnia edycja obiektu OSM · {osm.updatedAt ? formatDate(osm.updatedAt) : 'brak daty'}</p>
       <a href={`https://www.openstreetmap.org/${osm.type}/${osm.id}`} target="_blank" rel="noreferrer">Otwórz obiekt w OpenStreetMap <ArrowUpRight size={15} /></a>
+      {spot.orientationSource && <p><a href={spot.orientationSource.url} target="_blank" rel="noreferrer">Ortofotomapa GUGiK · układ zatoki <ArrowUpRight size={15} /></a></p>}
       {legality.verification && <>
         <p><a href={legality.verification.url} target="_blank" rel="noreferrer">{legality.verification.label} <ArrowUpRight size={15} /></a></p>
         <p>Data sprawdzenia źródła · {formatDate(legality.verification.checkedAt)}</p>
@@ -76,7 +88,8 @@ function App() {
   const [focusId, setFocusId] = useState<{ id: string } | null>(null)
   const lastTrigger = useRef<HTMLElement | null>(null)
   const catalog = useMemo(() => buildCatalog(snapshot?.elements ?? []), [snapshot])
-  const visible = useMemo(() => filterSpots(catalog.spots, filter, query), [catalog, filter, query])
+  const roadMode = filter === 'roads'
+  const visible = useMemo(() => filterSpots(roadMode ? catalog.roads : catalog.spots, filter, query), [catalog, filter, query, roadMode])
   const selected = visible.find(spot => spot.id === selectedId)
   const stale = snapshot && Date.now() - Date.parse(snapshot.osmBase) > SNAPSHOT_MAX_AGE
 
@@ -108,6 +121,12 @@ function App() {
     setFocusId(null)
   }
 
+  function changeFilter(value: Filter) {
+    setFilter(value)
+    setSelectedId(null)
+    setFocusId(null)
+  }
+
   return <main className="app-shell">
     <header className="topbar">
       <a className="brand" href="/" aria-label="zegarek.tech — strona główna"><span className="brand-icon"><Clock3 size={19} /></span><span>zegarek<span className="brand-dot">.</span>tech</span></a>
@@ -132,21 +151,21 @@ function App() {
           }} />
         </label>
         <label className="filter-field"><span>Filtr</span>
-          <select aria-label="Filtr miejsc" value={filter} onChange={event => {
-            setFilter(event.target.value as Filter)
-            setSelectedId(null)
-            setFocusId(null)
-          }}>
+          <select aria-label="Filtr miejsc" value={filter} onChange={event => changeFilter(event.target.value as Filter)}>
             {Object.entries(FILTERS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </label>
+        <button className="quick-filter" type="button" aria-pressed={filter === 'parallel'}
+          onClick={() => changeFilter(filter === 'parallel' ? 'all' : 'parallel')}>Równoległe</button>
+        <button className="quick-filter" type="button" aria-pressed={roadMode}
+          onClick={() => changeFilter(roadMode ? 'all' : 'roads')}>Ulice do sprawdzenia</button>
         {(filter !== 'all' || query) && <button className="text-button" type="button" onClick={reset}>Pokaż wszystkie</button>}
       </div>
       <div className="map-layout">
         <ParkingMap spots={visible} selectedId={selected?.id ?? null} focusId={focusId} onSelect={select} />
         <aside className="parking-panel" aria-label="Katalog miejsc">
           <div className="panel-heading">
-            <h2>Miejsca na mapie</h2>
+            <h2>{roadMode ? 'Ulice do sprawdzenia' : 'Miejsca na mapie'}</h2>
             <span className="spot-count" aria-live="polite" aria-label={`Liczba obiektów: ${visible.length}`}>{visible.length}</span>
           </div>
           <div className="data-status" role="status">
@@ -157,20 +176,21 @@ function App() {
             {request === 'error' && <button type="button" className="text-button" onClick={reload}><RotateCw size={15} /> Wczytaj ponownie</button>}
             {catalog.withoutGeometry > 0 && <span>OSM zwrócił obiekty bez geometrii pozwalającej sprawdzić, czy leżą w promieniu.</span>}
           </div>
-          <ul className="spot-list" aria-label="Lista obiektów parkingowych">
+          {roadMode && <p className="road-note">Linie pokazują odcinki z danymi o chodniku lub kierunku ruchu. Każdy odcinek wymaga sprawdzenia zasad postoju na miejscu.</p>}
+          <ul className="spot-list" aria-label={roadMode ? 'Lista odcinków ulic' : 'Lista obiektów parkingowych'}>
             {visible.map(spot => <li key={spot.id}>
               <button type="button" className="spot-card" aria-expanded={selected?.id === spot.id} onClick={() => select(spot.id, true)}>
-                <span className={`spot-kind kind-${spot.kind}`} aria-hidden="true">{spot.kind === 'lot' ? 'P' : spot.kind === 'space' ? 'S' : spot.kind === 'street' ? '↔' : 'G'}</span>
+                <span className={`spot-kind kind-${spot.kind}`} aria-hidden="true">{spot.kind === 'lot' ? 'P' : spot.kind === 'space' ? 'S' : spot.kind === 'street' ? '↔' : spot.kind === 'context' ? '!' : 'G'}</span>
                 <span className="spot-copy">
                   <strong>{spot.name}</strong>
-                  <span>{spot.side ? SIDES[spot.side] : KINDS[spot.kind]} · {Math.round(spot.distance)} m</span>
+                  <span>{spot.trafficSide ? SIDES[spot.trafficSide] : spot.kind === 'context' && spot.oneWay ? 'Jednokierunkowa' : KINDS[spot.kind]}{spot.orientation ? ` · ${spot.orientation}` : ''} · {Math.round(spot.distance)} m</span>
                   <span className={`spot-status status-${spot.legality.status}`}><StatusMark status={spot.legality.status} /> {STATUSES[spot.legality.status].label}</span>
                 </span>
                 <ChevronRight className="spot-arrow" size={18} aria-hidden="true" />
               </button>
             </li>)}
           </ul>
-          {snapshot && !visible.length && <p className="panel-empty">{catalog.spots.length ? 'Brak wyników dla tych ustawień.' : 'OSM nie zwrócił obiektów parkingowych w tym promieniu.'}</p>}
+          {snapshot && !visible.length && <p className="panel-empty">{roadMode || catalog.spots.length ? 'Brak wyników dla tych ustawień.' : 'OSM nie zwrócił obiektów parkingowych w tym promieniu.'}</p>}
           {selected && <SpotDetail spot={selected} close={close} />}
         </aside>
         <div className="map-legend" aria-label="Legenda statusów">
@@ -189,7 +209,8 @@ function App() {
       <details>
         <summary>Co sprawdzić przed postojem?</summary>
         <p>Sprawdź znaki na wjeździe, oznakowanie miejsca i tabliczki z wyjątkami. B-35 oznacza zakaz postoju, a B-36 zakaz zatrzymywania się. W strefie zamieszkania wolno parkować tylko w miejscach wyznaczonych. W oznakowanej strefie ruchu stosuje się przepisy ruchu drogowego również na drodze wewnętrznej.</p>
-        <p>Przy postoju na drodze dla pieszych art. 47 określa dopuszczalne pojazdy i sposób ich ustawienia. Wymaga między innymi braku właściwego zakazu oraz chodnika o szerokości co najmniej 1,5 m z zachowaniem swobodnego ruchu pieszych. Miejsce oznaczone dla posiadaczy karty parkingowej wymaga odpowiedniego uprawnienia. <a href="https://eli.gov.pl/eli/DU/1997/602/ogl">Prawo o ruchu drogowym, art. 8 i 46–49</a> · <a href="https://eli.gov.pl/eli/DU/2002/1393/ogl">Znaki i sygnały drogowe</a></p>
+        <p>Art. 49 przewiduje wyjątek dla lewej krawędzi jezdni na obszarze zabudowanym na ulicy jednokierunkowej lub jezdni dwukierunkowej o małym ruchu. Nadal obowiązują pozostałe zakazy i wymagania dotyczące widoczności i swobodnego ruchu.</p>
+        <p>Przy postoju kołami jednego boku lub przedniej osi na drodze dla pieszych pojazd samochodowy musi mieć DMC do 2,5 t. Sprawdź brak zakazu i zostaw pieszym co najmniej 1,5 m swobodnego przejścia. Ustawienie przednią osią nie może tamować ruchu na jezdni. Dla całego samochodu osobowego art. 47 ust. 2 przewiduje postój przy krawędzi jezdni, z zachowaniem braku zakazu i swobodnego przejścia. Miejsce oznaczone dla posiadaczy karty parkingowej wymaga odpowiedniego uprawnienia. <a href="https://eli.gov.pl/eli/DU/1997/602/ogl">Prawo o ruchu drogowym, art. 8 i 46–49</a> · <a href="https://eli.gov.pl/eli/DU/2002/1393/ogl">Znaki i sygnały drogowe</a></p>
       </details>
       <details>
         <summary>Gdzie sprawdzić miejskie opłaty?</summary>

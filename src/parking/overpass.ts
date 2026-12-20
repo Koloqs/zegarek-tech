@@ -2,7 +2,8 @@ import { SCHOOL, RADIUS, PARKING_TYPES } from './config.ts'
 
 const scope = `(around:${RADIUS + 200},${SCHOOL.lat},${SCHOOL.lon})`
 const parkingTypes = Object.keys(PARKING_TYPES).join('|')
-const roadKeys = '^(parking:(left|right|both)(:.*)?|parking:(lane|condition)(:.*)?)$'
+export const STREET_HIGHWAYS = 'residential|unclassified|tertiary|secondary|primary|living_street'
+const roadKeys = '^(parking:(left|right|both)(:.*)?|parking:(lane|condition|orientation|restriction|conditional)(:.*)?)$'
 
 // Membership output brings the actual outline of multipolygons and parking sites,
 // including members outside the search area. The set union deduplicates results.
@@ -19,6 +20,8 @@ is_in(${SCHOOL.lat},${SCHOOL.lon})->.containing;
   rel(pivot.containing)["amenity"~"^(parking|parking_space)$"];
   way(pivot.containing)["parking"~"^(${parkingTypes})$"];
   rel(pivot.containing)["parking"~"^(${parkingTypes})$"];
+  way${scope}["name"]["highway"~"^(${STREET_HIGHWAYS})$"][~"^oneway(:(motorcar|motor_vehicle|vehicle))?$"~"^(yes|1|true|-1|reverse)$"];
+  way${scope}["name"]["highway"~"^(${STREET_HIGHWAYS})$"][~"^sidewalk(:(left|right|both))?$"~"^(yes|both|left|right|separate)$"];
 )->.parking;
 rel.parking->.relations;
 (.parking; .relations >>;);
