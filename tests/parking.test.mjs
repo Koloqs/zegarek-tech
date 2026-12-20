@@ -6,6 +6,7 @@ import { clipLinesToRadius, locateGeometry, radiusBounds, radiusOutline, readGeo
 import { buildCatalog, filterSpots } from '../src/parking/catalog.ts'
 import { classify } from '../src/parking/legality.ts'
 import { fetchOverpass, isSnapshot, parseOverpass, QUERY } from '../src/parking/overpass.ts'
+import { wroclawskaObservations } from '../src/parking/wroclawska-observations.ts'
 
 const [westSouth, eastNorth] = radiusBounds()
 const xy = (x, y) => ({
@@ -284,4 +285,21 @@ test('przycinanie zachowuje odcinek przecinający okrąg z obu stron i rozdziela
   const [whole] = clipLinesToRadius([[xy(-300, 0), xy(300, 0)]], 200)
   assert.deepEqual(whole, [xy(-200, 0), xy(200, 0)])
   assert.equal(clipLinesToRadius([[xy(0, 0), xy(250, 0), xy(0, 100)]], 200).length, 2)
+})
+
+test('zatoczka i chodniki przy banku mają własne źródło, filtry i status do sprawdzenia', () => {
+  const { spots, sidewalkReviews } = buildCatalog([], Date.now(), wroclawskaObservations)
+  const bays = filterSpots(spots, 'bay', 'wroclawska 21')
+  assert.equal(bays.length, 1)
+  assert.equal(bays[0].orientation, 'równoległe')
+  assert.equal(bays[0].legality.access, 'unknown')
+  assert.equal(bays[0].legality.fee, 'unknown')
+  assert.equal(bays[0].osm, undefined)
+  assert.equal(filterSpots(spots, 'kerb', '').length, 0)
+  assert.equal(filterSpots(sidewalkReviews, 'kerb', 'wroclawska').length, 2)
+  for (const spot of [...bays, ...sidewalkReviews]) {
+    assert.ok(spot.distance > 100 && spot.distance < 150)
+    assert.equal(spot.legality.status, 'onsite')
+    assert.ok(spot.local.url.startsWith('https://mapy.geoportal.gov.pl/'))
+  }
 })
