@@ -38,8 +38,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .parking-cache/parking-data.json
-          key: parking-v2-${{ github.run_id }}
-          restore-keys: parking-v2-
+          key: parking-v3-${{ github.run_id }}
+          restore-keys: parking-v3-
 
       - name: Select parking snapshot
         if: github.event_name == 'push'

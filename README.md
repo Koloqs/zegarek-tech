@@ -15,8 +15,10 @@ wyświetlana jest pełna znana geometria.
   drogi nie wyznaczamy sztucznych stanowisk.
 - Filtr „Równoległe” korzysta z tagów OSM i udokumentowanych odczytów
   układu istniejących zatok z ortofotomapy GUGiK. Widok „Ulice do
-  sprawdzenia” pokazuje oznaczone w OSM drogi jednokierunkowe i odcinki
-  z informacją o chodniku. Te odcinki nie wchodzą do katalogu parkingów.
+  sprawdzenia” pokazuje odcinki dróg z informacją o kierunku ruchu lub
+  chodnikach oraz siatkę nazwanych ulic i osobno zmapowanych chodników
+  w promieniu 200 m od szkoły. Te odcinki nie wchodzą do katalogu
+  parkingów. [Zakres i wyniki przeglądu](docs/parking-survey-zse.md).
 - Szczegóły pokazują dostęp, opłaty, limity, godziny, szczególne
   przeznaczenie, pojemność i informacje o źródle, o ile są znane.
   Obiekty OpenStreetMap są widoczne również przy nieustalonej legalności.

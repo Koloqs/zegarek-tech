@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { SCHOOL } from '../src/parking/config.ts'
-import { locateGeometry, radiusBounds, radiusOutline, readGeometry } from '../src/parking/geometry.ts'
+import { clipLinesToRadius, locateGeometry, radiusBounds, radiusOutline, readGeometry } from '../src/parking/geometry.ts'
 import { buildCatalog, filterSpots } from '../src/parking/catalog.ts'
 import { classify } from '../src/parking/legality.ts'
 import { fetchOverpass, isSnapshot, parseOverpass, QUERY } from '../src/parking/overpass.ts'
@@ -223,7 +223,7 @@ test('udokumentowane zasady obejmują tylko sprawdzone obiekty i wersje OSM', ()
 })
 
 test('kierunek jazdy i chodnik trafiają do widoku ulic bez dodawania miejsc postojowych', () => {
-  const line = [[20, 0], [40, 0]]
+  const line = [[250, 0], [270, 0]]
   const { spots, roads } = buildCatalog([
     way(91, { name: 'Ratuszowa', highway: 'residential', oneway: '-1', 'sidewalk:right': 'yes' }, line),
     way(92, { name: 'Rynek', highway: 'pedestrian', oneway: 'yes' }, line),
@@ -260,6 +260,28 @@ test('orientacja z ortofotomapy dotyczy tylko sprawdzonego obrysu i nie zmienia 
   const before = filterSpots(buildCatalog([correct]).spots, 'parallel', 'wroclawska')
   assert.equal(before.length, 1)
   assert.equal(before[0].legality.status, 'unverified')
-  assert.ok(before[0].orientationSource.url.startsWith('https://mapy.geoportal.gov.pl/'))
+  assert.ok(before[0].observation.url.startsWith('https://mapy.geoportal.gov.pl/'))
   assert.equal(filterSpots(buildCatalog([updated]).spots, 'parallel', '').length, 0)
+})
+
+test('przegląd pokazuje najbliższe nieopisane jezdnie i chodniki jako kontekst, a tunel jako zakaz', () => {
+  const { spots, roads } = buildCatalog([
+    way(101, { highway: 'tertiary', name: 'Jana Długosza' }, [[120, 0], [280, 0]]),
+    way(102, { highway: 'footway', footway: 'sidewalk', width: '2' }, [[-250, 5], [250, 5]]),
+    way(103, { highway: 'tertiary', name: 'Wincentego Witosa', oneway: 'yes', tunnel: 'yes' }, [[40, 20], [90, 20]]),
+  ])
+  assert.equal(spots.length, 0)
+  assert.equal(roads.length, 3)
+  const sidewalk = roads.find(road => road.kind === 'sidewalk')
+  assert.equal(sidewalk.legality.status, 'onsite')
+  assert.equal(sidewalk.sidewalkWidth, '2')
+  const frontage = roads.find(road => road.name === 'Jana Długosza')
+  assert.deepEqual(frontage.geometry.lines[0].at(-1), xy(200, 0))
+  assert.equal(roads.find(road => road.name === 'Wincentego Witosa').legality.status, 'prohibited')
+})
+
+test('przycinanie zachowuje odcinek przecinający okrąg z obu stron i rozdziela wyjścia', () => {
+  const [whole] = clipLinesToRadius([[xy(-300, 0), xy(300, 0)]], 200)
+  assert.deepEqual(whole, [xy(-200, 0), xy(200, 0)])
+  assert.equal(clipLinesToRadius([[xy(0, 0), xy(250, 0), xy(0, 100)]], 200).length, 2)
 })

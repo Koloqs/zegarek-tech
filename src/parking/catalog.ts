@@ -1,12 +1,12 @@
-import { PARKING_TYPES } from './config.ts'
-import { parallelBays } from './orientation-observations.ts'
+import { PARKING_TYPES, RADIUS } from './config.ts'
+import { parkingObservations, roadObservations } from './orientation-observations.ts'
 import { classify } from './legality.ts'
 import { verifications } from './verified-spots.ts'
-import { coveredByArea, locateGeometry, readGeometry } from './geometry.ts'
+import { clipLinesToRadius, coveredByArea, locateGeometry, readGeometry } from './geometry.ts'
 import type { Geometry, Osm, Tags } from './geometry.ts'
-import { record, STREET_HIGHWAYS } from './overpass.ts'
+import { record, STREET_HIGHWAYS, STREET_SURVEY_RADIUS } from './overpass.ts'
 
-export const KINDS = { lot: 'Parking', space: 'Stanowisko', street: 'Odcinek ulicy', site: 'Grupa miejsc', context: 'Odcinek do sprawdzenia' }
+export const KINDS = { lot: 'Parking', space: 'Stanowisko', street: 'Odcinek ulicy', site: 'Grupa miejsc', context: 'Odcinek do sprawdzenia', sidewalk: 'Chodnik' }
 type Kind = keyof typeof KINDS
 type Side = 'left' | 'right' | 'both' | 'unspecified'
 export const SIDES = { left: 'lewa strona', right: 'prawa strona', both: 'obie strony', unspecified: 'strona niepodana' }
@@ -147,10 +147,12 @@ function normalize(element: Osm, tags: Tags, kind: Kind, geometry: Geometry, now
   if (!position.qualifies || !position.anchor) return null
   const parking = tags.parking ?? ''
   const key = objectKey(element)
-  const id = kind === 'context' ? `${key}:context` : side && side !== 'unspecified' ? `${key}:${side}` : key
+  const context = kind === 'context' || kind === 'sidewalk'
+  const id = context ? `${key}:${kind}` : side && side !== 'unspecified' ? `${key}:${side}` : key
   const documentedOrientation = orientations[tags.orientation ?? tags['parking:orientation']]
-  const observed = kind === 'lot' && tags.parking === 'street_side' && !documentedOrientation ? parallelBays[key] : undefined
-  const orientationSource = observed?.osmUpdatedAt === element.timestamp ? observed : undefined
+  const observed = (context ? roadObservations : parkingObservations)[key]
+  const observation = observed?.osmUpdatedAt === element.timestamp ? observed : undefined
+  const orientationSource = documentedOrientation ? undefined : observation?.orientation
   const reserved = kind === 'space' && (tags.parking_space === 'disabled' || ['yes', 'designated', 'only'].includes(tags.disabled)
     || capacity(tags['capacity:disabled']) === 1)
   const disabledCapacity = capacity(tags['capacity:disabled'])
@@ -162,23 +164,29 @@ function normalize(element: Osm, tags: Tags, kind: Kind, geometry: Geometry, now
   const oneWay = forward.includes(motorcarOneWay(raw)) || reverse
   const verification = verifications[id]
   const matched = verification?.osmUpdatedAt === element.timestamp ? verification : undefined
-  const legality = kind === 'context' ? {
+  const inTunnel = kind === 'context' && raw.tunnel === 'yes'
+  const legality = context ? {
     ...classify({}, '', false, true),
-    reason: 'OSM opisuje przebieg ulicy. Zasady postoju na tym odcinku wymagają sprawdzenia oznakowania i warunków na miejscu.',
+    status: inTunnel ? 'prohibited' as const : 'onsite' as const,
+    reason: inTunnel ? 'Odcinek jest oznaczony w OSM jako tunel. Art. 49 ust. 1 pkt 3 zakazuje zatrzymywania pojazdu w tunelu.'
+      : kind === 'sidewalk' ? 'To chodnik zmapowany w OSM. Sprawdź oznakowanie, sposób ustawienia pojazdu i wolne przejście dla pieszych.'
+        : 'Zasady postoju przy tej ulicy wymagają sprawdzenia oznakowania i warunków na miejscu.',
   } : classify(tags, parking, reserved, geometry.incomplete, matched, now)
   return {
     id, osm: { type: element.type, id: element.id, updatedAt: element.timestamp },
     name: (legality.verification && matched?.name) || element.tags?.name
-      || (orientationSource && `${typeLabel} · ${orientationSource.street}`)
+      || (observation?.street && `${typeLabel} · ${observation.street}`)
       || (kind === 'space' && element.tags?.ref ? `Stanowisko ${element.tags.ref}` : typeLabel),
     typeLabel, kind, side, geometry, point: position.anchor, distance: position.distance,
     crossesBoundary: position.outside, accessible, reserved, legality, disabledCapacity,
     capacity: capacity(tags.capacity),
-    orientation: documentedOrientation ?? (orientationSource ? orientations.parallel : null),
+    orientation: documentedOrientation ?? (orientationSource ? orientations[orientationSource] : null),
     orientationSource,
+    observation,
     oneWay,
     trafficSide: reverse ? side === 'left' ? 'right' : side === 'right' ? 'left' : side : side,
     sidewalk: sidewalkDescription(raw, oneWay, reverse),
+    sidewalkWidth: kind === 'sidewalk' ? raw.width : undefined,
     tags,
   }
 }
@@ -217,11 +225,15 @@ export function buildCatalog(elements: unknown[], now = Date.now()) {
     }) : [{ tags: { ...raw, orientation: raw['parking:orientation'] ?? raw.orientation,
       restriction: raw.restriction ?? raw['parking:restriction'],
       fee: raw.fee ?? raw['parking:fee'] }, side: undefined }]
-    const roadContext = item.type === 'way' && kind === 'street' && hasNamedRoadContext(raw)
-    if (!candidates.length && !roadContext) continue
+    const sidewalk = item.type === 'way' && raw.highway === 'footway' && raw.footway === 'sidewalk' && raw.tunnel !== 'yes'
+    const namedRoad = item.type === 'way' && kind === 'street' && raw.name && roadTypes.has(raw.highway)
+      && !['roundabout', 'circular'].includes(raw.junction)
+    if (!candidates.length && !namedRoad && !sidewalk) continue
     const geometry = readGeometry(item, index, kind === 'street' || raw.area === 'no')
-    if (roadContext && geometry.lines.length) {
-      const road = normalize(item, {}, 'context', geometry, now)
+    if ((namedRoad || sidewalk) && geometry.lines.length) {
+      const radius = namedRoad && hasNamedRoadContext(raw) ? RADIUS : STREET_SURVEY_RADIUS
+      const part = { ...geometry, points: [], areas: [], lines: clipLinesToRadius(geometry.lines, radius) }
+      const road = normalize(item, {}, sidewalk ? 'sidewalk' : 'context', part, now)
       if (road) roads.push(road)
     }
     if (!candidates.length) continue
@@ -256,7 +268,7 @@ export function filterSpots(spots: Spot[], filter: Filter, query: string) {
   const search = strip(query)
   return spots.filter(spot => {
     const { legality } = spot
-    const match = filter === 'all' || filter === 'roads' && spot.kind === 'context'
+    const match = filter === 'all' || filter === 'roads' && (spot.kind === 'context' || spot.kind === 'sidewalk')
       || filter === 'parallel' && spot.orientation === orientations.parallel
       || filter === 'roadway' && spot.tags.parking === 'lane'
       || filter === 'kerb' && ['on_kerb', 'half_on_kerb'].includes(spot.tags.parking)

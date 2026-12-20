@@ -82,6 +82,8 @@
 .panel-empty { margin: 0; padding: 15px; font-size: .87rem; }
 .road-note { margin: 0 16px 10px; padding: 8px; border-left: 2px dotted #65477e; background: #f5f0f8; font-size: .79rem; }
 .pin-context .parking-mark { border: 2px dotted #65477e; background: white; color: #65477e; border-radius: 50%; }
+.pin-sidewalk .parking-mark { border-radius: 50%; }
+.pin-context .parking-mark.prohibited { border-color: var(--pin); color: var(--pin); }
 
 .map-legend { grid-area: legend; display: flex; flex-wrap: wrap; column-gap: 18px; row-gap: 7px; padding: 12px 15px; border-top: 1px solid var(--border); }
 .map-legend > span { display: inline-flex; align-items: center; gap: 6px; font-size: .75rem; font-weight: 690; color: var(--ink); }

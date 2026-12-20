@@ -21,7 +21,8 @@ function StatusMark({ status }: { status: Status }) {
 
 function SpotDetail({ spot, close }: { spot: Spot; close: () => void }) {
   const { legality, osm } = spot
-  const context = spot.kind === 'context'
+  const sidewalk = spot.kind === 'sidewalk'
+  const context = spot.kind === 'context' || sidewalk
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [spot.id])
   return <article className="spot-detail" aria-labelledby="spot-heading">
@@ -36,7 +37,7 @@ function SpotDetail({ spot, close }: { spot: Spot; close: () => void }) {
     </div>
     <dl className="spot-facts">
       <div><dt>Typ</dt><dd>{spot.typeLabel}</dd></div>
-      {context ? <>
+      {sidewalk ? <div><dt>Szerokość wg OSM</dt><dd>{spot.sidewalkWidth ?? 'Brak pomiaru'}</dd></div> : context ? <>
         <div><dt>Kierunek ruchu wg OSM</dt><dd>{spot.oneWay ? 'Jednokierunkowy' : 'Brak potwierdzonego ruchu jednokierunkowego'}</dd></div>
         <div><dt>Chodnik wg OSM</dt><dd>{spot.sidewalk}</dd></div>
       </> : <>
@@ -48,17 +49,19 @@ function SpotDetail({ spot, close }: { spot: Spot; close: () => void }) {
       {spot.orientation && <div><dt>Ustawienie</dt><dd>{spot.orientation} {spot.orientationSource && '(odczyt z ortofotomapy)'}</dd></div>}
       {spot.accessible && <div><dt>Miejsca dla osób z niepełnosprawnościami</dt><dd>{spot.disabledCapacity ?? 'Oznaczone w OSM'}</dd></div>}
     </dl>
-    {(legality.conditions.length > 0 || spot.crossesBoundary || spot.geometry.incomplete || spot.kind === 'street' || context) && <div className="detail-notes">
+    {(spot.observation || legality.conditions.length > 0 || spot.crossesBoundary || spot.geometry.incomplete || spot.kind === 'street' || context) && <div className="detail-notes">
       <h3>Zasady i uwagi</h3>
       <ul>
         {legality.conditions.map(condition => <li key={condition}>{condition}</li>)}
         {spot.crossesBoundary && <li>Część geometrii wykracza poza granicę 500 m.</li>}
         {spot.geometry.incomplete && <li>Pokazano dostępne fragmenty geometrii.</li>}
+        {spot.observation && <li>{spot.observation.note}</li>}
         {spot.kind === 'street' && <li>Linia wskazuje odcinek drogi opisany tagiem parkowania. Dokładne położenie stanowisk jest nieznane.</li>}
         {context && <>
-          <li>Na jezdni sprawdź zakazy, skrzyżowania, przejścia i wjazdy. Pojazd musi być widoczny i nie może utrudniać ruchu.</li>
-          {spot.oneWay && <li>Na obszarze zabudowanym na ulicy jednokierunkowej ustawa przewiduje wyjątek od zakazu postoju przy lewej krawędzi. Nadal obowiązują pozostałe ograniczenia.</li>}
-          <li>Na drodze dla pieszych sprawdź oznakowanie, ustawienie pojazdu i wolne przejście o szerokości co najmniej 1,5 m. <a href="https://eli.gov.pl/eli/DU/1997/602/ogl">Art. 46–49 Prawa o ruchu drogowym</a></li>
+          {!sidewalk && legality.status !== 'prohibited' && <li>Na jezdni sprawdź zakazy, skrzyżowania, przejścia i wjazdy. Pojazd musi być widoczny i nie może utrudniać ruchu.</li>}
+          {spot.oneWay && legality.status !== 'prohibited' && <li>Na obszarze zabudowanym na ulicy jednokierunkowej ustawa przewiduje wyjątek od zakazu postoju przy lewej krawędzi. Nadal obowiązują pozostałe ograniczenia.</li>}
+          {legality.status !== 'prohibited' && <li>Na drodze dla pieszych sprawdź oznakowanie, ustawienie pojazdu i co najmniej 1,5 m wolnego przejścia. Szerokość całego chodnika może różnić się od szerokości dostępnej pieszym.</li>}
+          <li><a href="https://eli.gov.pl/eli/DU/1997/602/ogl">Art. 46–49 Prawa o ruchu drogowym</a></li>
         </>}
       </ul>
     </div>}
@@ -68,7 +71,7 @@ function SpotDetail({ spot, close }: { spot: Spot; close: () => void }) {
         : legality.basis === 'osm' ? 'Ograniczenia z tagów OSM wymagają porównania z oznakowaniem.' : 'Klasyfikacja wykorzystuje udokumentowane ustalenie.'}</p>}
       <p>Ostatnia edycja obiektu OSM · {osm.updatedAt ? formatDate(osm.updatedAt) : 'brak daty'}</p>
       <a href={`https://www.openstreetmap.org/${osm.type}/${osm.id}`} target="_blank" rel="noreferrer">Otwórz obiekt w OpenStreetMap <ArrowUpRight size={15} /></a>
-      {spot.orientationSource && <p><a href={spot.orientationSource.url} target="_blank" rel="noreferrer">Ortofotomapa GUGiK · układ zatoki <ArrowUpRight size={15} /></a></p>}
+      {spot.observation && <p><a href={spot.observation.url} target="_blank" rel="noreferrer">Ortofotomapa GUGiK · obserwacja z 20 gru 2026 <ArrowUpRight size={15} /></a></p>}
       {legality.verification && <>
         <p><a href={legality.verification.url} target="_blank" rel="noreferrer">{legality.verification.label} <ArrowUpRight size={15} /></a></p>
         <p>Data sprawdzenia źródła · {formatDate(legality.verification.checkedAt)}</p>
@@ -176,11 +179,11 @@ function App() {
             {request === 'error' && <button type="button" className="text-button" onClick={reload}><RotateCw size={15} /> Wczytaj ponownie</button>}
             {catalog.withoutGeometry > 0 && <span>OSM zwrócił obiekty bez geometrii pozwalającej sprawdzić, czy leżą w promieniu.</span>}
           </div>
-          {roadMode && <p className="road-note">Linie pokazują odcinki z danymi o chodniku lub kierunku ruchu. Każdy odcinek wymaga sprawdzenia zasad postoju na miejscu.</p>}
+          {roadMode && <p className="road-note">Sprawdzony obszar to 200 m od ZSE. Niebieskie linie pokazują osobno zmapowane chodniki. Na pobliskich ulicach sprawdź znaki i wolne przejście.</p>}
           <ul className="spot-list" aria-label={roadMode ? 'Lista odcinków ulic' : 'Lista obiektów parkingowych'}>
             {visible.map(spot => <li key={spot.id}>
               <button type="button" className="spot-card" aria-expanded={selected?.id === spot.id} onClick={() => select(spot.id, true)}>
-                <span className={`spot-kind kind-${spot.kind}`} aria-hidden="true">{spot.kind === 'lot' ? 'P' : spot.kind === 'space' ? 'S' : spot.kind === 'street' ? '↔' : spot.kind === 'context' ? '!' : 'G'}</span>
+                <span className={`spot-kind kind-${spot.kind}`} aria-hidden="true">{spot.kind === 'lot' ? 'P' : spot.kind === 'space' ? 'S' : spot.kind === 'street' ? '↔' : spot.kind === 'context' ? '!' : spot.kind === 'sidewalk' ? '↟' : 'G'}</span>
                 <span className="spot-copy">
                   <strong>{spot.name}</strong>
                   <span>{spot.trafficSide ? SIDES[spot.trafficSide] : spot.kind === 'context' && spot.oneWay ? 'Jednokierunkowa' : KINDS[spot.kind]}{spot.orientation ? ` · ${spot.orientation}` : ''} · {Math.round(spot.distance)} m</span>

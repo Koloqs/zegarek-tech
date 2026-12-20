@@ -239,3 +239,39 @@ export function locateGeometry(geometry: Geometry, center = SCHOOL) {
 export function coveredByArea(point: Coord, geometry: Geometry) {
   return geometry.areas.some(area => inside(point, area.outer) && !area.holes.some(hole => inside(point, hole)))
 }
+
+export function clipLinesToRadius(lines: Coord[][], radius: number, center = SCHOOL) {
+  const [sx, sy] = scales(center)
+  const clipped: Coord[][] = []
+  for (const line of lines) {
+    let run: Coord[] | undefined
+    for (let i = 1; i < line.length; i++) {
+      const start = line[i - 1]
+      const end = line[i]
+      const x = (start.lon - center.lon) * sx
+      const y = (start.lat - center.lat) * sy
+      const dx = (end.lon - start.lon) * sx
+      const dy = (end.lat - start.lat) * sy
+      const a = dx * dx + dy * dy
+      if (!a) continue
+      const b = x * dx + y * dy
+      const discriminant = b * b - a * (x * x + y * y - radius * radius)
+      const root = Math.sqrt(discriminant)
+      const enter = Math.max(0, (-b - root) / a)
+      const exit = Math.min(1, (-b + root) / a)
+      if (!(enter < exit)) {
+        run = undefined
+        continue
+      }
+      const first = enter === 0 ? start : { lon: start.lon + enter * (end.lon - start.lon), lat: start.lat + enter * (end.lat - start.lat) }
+      const last = exit === 1 ? end : { lon: start.lon + exit * (end.lon - start.lon), lat: start.lat + exit * (end.lat - start.lat) }
+      if (!run || enter > 0) {
+        run = [first]
+        clipped.push(run)
+      }
+      run.push(last)
+      if (exit < 1) run = undefined
+    }
+  }
+  return clipped
+}
