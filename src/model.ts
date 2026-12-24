@@ -44,15 +44,15 @@ export function paint(color: string, roughness = 0.5, metalness = 0.12) {
 }
 export function builder() {
   const parts: Part[] = []
-  const body = paint('#b40912', 0.22, 0.65),
-    trim = paint('#181b21', 0.44),
+  const body = paint('#edece8', 0.235, 0.34),
+    trim = paint('#242426', 0.47),
     black = paint('#090c10', 0.65)
   const alloy = paint('#c2c7ca', 0.29, 0.74),
     steel = paint('#727880', 0.39, 0.7),
     chrome = paint('#e9eff2', 0.16, 0.85)
-  const glass = paint('#35454e', 0.13, 0.34)
+  const glass = paint('#26323a', 0.12, 0.46)
   glass.transparent = true
-  glass.opacity = 0.71
+  glass.opacity = 0.72
   glass.depthWrite = false
   const rubber = paint('#191a1c', 0.85),
     fabric = paint('#373b43', 0.95, 0),
@@ -151,7 +151,15 @@ export function builder() {
     geo.computeVertexNormals()
     mesh(geo, mat)
   }
-  function badge(text: string, p: Point, size: Point, frontFace: boolean, background: string, ink: string) {
+  function badge(
+    text: string,
+    p: Point,
+    size: Point,
+    frontFace: boolean,
+    background: string,
+    ink: string,
+    horizontal = false,
+  ) {
     const canvas = document.createElement('canvas')
     canvas.width = 512
     canvas.height = 128
@@ -165,7 +173,9 @@ export function builder() {
     const mat = paint('#ffffff', 0.4, 0.15)
     mat.map = new T.CanvasTexture(canvas)
     mat.map.colorSpace = T.SRGBColorSpace
-    mesh(new T.PlaneGeometry(size[2], size[1]), mat, p, [0, frontFace ? -Math.PI / 2 : Math.PI / 2, 0])
+    const geo = new T.PlaneGeometry(size[2], size[1])
+    if (horizontal) geo.rotateX(-Math.PI / 2)
+    mesh(geo, mat, p, [0, frontFace ? -Math.PI / 2 : Math.PI / 2, 0])
   }
 
   // Batch fixed details by material within a selectable, independently moving part.

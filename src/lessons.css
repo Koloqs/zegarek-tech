@@ -12,7 +12,7 @@
   width: 100%;
   height: clamp(170px, 30dvh, 268px);
   border-radius: 14px;
-  background: linear-gradient(#f6f7fa, #edf0f3);
+  background: linear-gradient(#f7f6f3, #ebeae7);
   margin-top: 12px;
 }
 .key,
@@ -48,7 +48,7 @@
   margin: 15px 0 10px;
   padding: 13px 0;
   border-radius: 12px;
-  background: #f4f6f9;
+  background: #f4f3f1;
 }
 .diagram text {
   font-size: 14px;
@@ -57,7 +57,7 @@
   text-anchor: middle;
 }
 .gearbox {
-  background: #f4f6f9;
+  background: #f4f3f1;
   padding: 12px;
   border-radius: 12px;
   font-size: 13px;
@@ -117,14 +117,17 @@
   height: 2px;
   position: absolute;
   bottom: 0;
+  left: 0;
+  right: 0;
+  transform-origin: left;
   animation: progress 4.5s linear forwards;
 }
 @keyframes progress {
   from {
-    width: 0;
+    transform: scaleX(0);
   }
   to {
-    width: 100%;
+    transform: scaleX(1);
   }
 }
 @keyframes flow {

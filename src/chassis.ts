@@ -22,14 +22,14 @@ export function chassis(b: Builder) {
     const leading = x === front
     for (const s of sides) {
       const label = (leading ? 'przód' : 'tył') + (s > 0 ? ' · lewa strona' : ' · prawa strona')
-      const z = s * (leading ? 0.735 : 0.728)
+      const z = s * (leading ? 0.735 : 0.7275)
       const outward = (d: number) => z + s * d
       const center: Point = [x, 0.311, z]
       part(
         'Zawieszenie',
         'Koło · ' + label,
-        'Opona przenosi siły między drogą a samochodem. Obręcz łączy ją z piastą.',
-        'su',
+        'Opona przenosi siły między drogą a autem. Dla hatchbacka przyjęto ogumienie 185/65 R15 i poglądowy wzór kołpaka.',
+        'gi#page=43',
         [x * 0.23, -0.14, s * 1.14],
       )
       grid(rubber, 72, 24, (u, v) => {
@@ -40,7 +40,7 @@ export function chassis(b: Builder) {
         return [
           x + r * Math.cos(angle),
           0.311 + r * Math.sin(angle),
-          z + 0.095 * Math.sign(l) * Math.abs(l) ** 0.52,
+          z + 0.0925 * Math.sign(l) * Math.abs(l) ** 0.52,
         ]
       })
       for (const r of [0.21, 0.22, 0.266, 0.275]) ring(trim, [x, 0.311, outward(0.094)], r, 0.0022)
@@ -66,30 +66,41 @@ export function chassis(b: Builder) {
       for (const d of [0.079, -0.078]) ring(alloy, [x, 0.311, outward(d)], 0.191, 0.012)
       ring(chrome, [x, 0.311, outward(0.09)], 0.199, 0.004)
       cylinder(alloy, [x, 0.311, outward(0.076)], 0.079, 0.039, 'z')
+      // Sculpted six-lobe wheel cover over a steel rim.
+      cylinder(trim, [x, 0.311, outward(0.059)], 0.183, 0.013, 'z', 56)
+      for (let j = 0; j < 12; j++) {
+        const a = (j * Math.PI) / 6
+        cylinder(
+          black,
+          [x + 0.153 * Math.cos(a), 0.311 + 0.153 * Math.sin(a), outward(0.067)],
+          0.022,
+          0.003,
+          'z',
+          20,
+        )
+      }
       for (let j = 0; j < 6; j++) {
-        const a = (j * Math.PI) / 3
-        box(
-          alloy,
-          [x + 0.122 * Math.sin(a), 0.311 + 0.122 * Math.cos(a), outward(0.077)],
-          [0.061, 0.144, 0.036],
-          0.014,
-          [0, 0, -a],
-        )
-        box(
-          chrome,
-          [x + 0.131 * Math.sin(a), 0.311 + 0.131 * Math.cos(a), outward(0.095)],
-          [0.028, 0.105, 0.004],
-          0.002,
-          [0, 0, -a],
-        )
+        const petal = (u: number, v: number, depth = 0): Point => {
+          const t = v * 2 - 1
+          const a = (j * Math.PI) / 3 + t * (0.515 - 0.28 * Math.sin(u * Math.PI) ** 0.5)
+          const r = 0.045 + 0.145 * u
+          return [
+            x + r * Math.cos(a),
+            0.311 + r * Math.sin(a),
+            outward(0.097 - 0.009 * u + 0.007 * Math.cos(t * 3) * Math.sin(u * Math.PI) - depth),
+          ]
+        }
+        grid(alloy, 18, 14, petal)
+        for (const v of [0, 1]) grid(steel, 18, 1, (u, h) => petal(u, v, h * 0.017))
+        grid(chrome, 16, 3, (u, v) => petal(0.28 + u * 0.708, 0.452 + 0.096 * v, -0.001))
       }
       for (let j = 0; j < 4; j++) {
         const a = (j * Math.PI) / 2 + 0.785
-        const p: Point = [x + 0.051 * Math.sin(a), 0.311 + 0.051 * Math.cos(a), outward(0.097)]
+        const p: Point = [x + 0.051 * Math.sin(a), 0.311 + 0.051 * Math.cos(a), outward(0.1)]
         cylinder(trim, p, 0.014, 0.006, 'z')
         cylinder(chrome, p, 0.009, 0.012, 'z', 6)
       }
-      ring(chrome, [x, 0.311, outward(0.097)], 0.031, 0.003)
+      ring(chrome, [x, 0.311, outward(0.1)], 0.031, 0.003)
       box(steel, [x, 0.311, outward(0.1)], [0.065, 0.016, 0.005])
       part(
         'Hamulce',

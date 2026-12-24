@@ -4,6 +4,7 @@ export const specs = 'https://www.auto-data.net/en/nissan-almera-ii-hatchback-n1
 export const interior =
   'https://www.autozine.nl/cache/text/pdf/nl_nl/Autozine_Nissan_Almera_%281995_-_2003%29.pdf'
 export const publications: Record<string, string> = {
+  gi: 'Identyfikacja, wymiary, koła i opony',
   em: 'Silnik YD i turbosprężarka',
   ec: 'Rozmieszczenie osprzętu YD',
   lc: 'Chłodzenie i smarowanie',

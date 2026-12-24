@@ -7,7 +7,7 @@ import { engine } from './engine.ts'
 import { cabin } from './cabin.ts'
 
 export const views = {
-  Perspektywa: [-7.6, 2.35, 6.85],
+  Perspektywa: [-7.1, 2.12, 7.85],
   Przód: [-8, 0.55, 0],
   Bok: [0, 0.58, 8],
   Tył: [8, 0.57, 0],
@@ -32,8 +32,8 @@ function environment() {
     for (let x = 0; x < 512; x++) {
       const t = y / 256,
         u = x / 512
-      let l = t < 0.44 ? 0.31 : t < 0.53 ? 0.075 : t < 0.68 ? 0.48 : 0.93
-      if (t > 0.591 && t < 0.67 && u % 0.31 < 0.274) l = 3.12
+      let l = t < 0.44 ? 0.21 : t < 0.53 ? 0.048 : t < 0.68 ? 0.48 : 0.87
+      if (t > 0.591 && t < 0.67 && u % 0.31 < 0.274) l = 2.32
       if (t > 0.76 && t < 0.92 && u < 0.52) l = 1.38
       if (t > 0.36 && t < 0.56 && u % 0.25 < 0.022) l = 1.6
       data.set([l * 0.98, l, l * 1.04, 1], (y * 512 + x) * 4)
@@ -48,32 +48,44 @@ function contact() {
   canvas.width = 512
   canvas.height = 256
   const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#252127'
+  ctx.fillStyle = '#191718'
   ctx.filter = 'blur(19px)'
-  ctx.globalAlpha = 0.46
+  ctx.globalAlpha = 0.59
   ctx.fillRect(54, 63, 402, 137)
   ctx.filter = 'blur(10px)'
-  ctx.globalAlpha = 0.55
+  ctx.globalAlpha = 0.77
   ctx.fillRect(69, 78, 381, 107)
   ctx.filter = 'blur(4px)'
   ctx.globalAlpha = 0.95
-  for (const x of [136, 386]) for (const y of [56, 200]) ctx.fillRect(x - 19, y - 9, 38, 18)
+  for (const x of [137, 386])
+    for (const y of [56, 200]) {
+      ctx.filter = 'blur(6px)'
+      ctx.fillRect(x - 25, y - 12, 50, 24)
+      ctx.filter = 'blur(2px)'
+      ctx.fillRect(x - 14, y - 9, 28, 18)
+    }
   const plane = new T.Mesh(
     new T.PlaneGeometry(5.2, 2.6),
     new T.MeshBasicMaterial({ map: new T.CanvasTexture(canvas), transparent: true, depthWrite: false }),
   )
   plane.rotation.x = -Math.PI / 2
-  plane.position.y = -0.018
+  plane.position.y = -0.002
   return plane
 }
 
-export function viewer(canvas: HTMLCanvasElement, pick: (name: string | null) => void) {
+export function viewer(
+  canvas: HTMLCanvasElement,
+  pick: (name: string | null) => void,
+  label: HTMLSpanElement,
+) {
   const renderer = new T.WebGLRenderer({
     canvas,
     alpha: true,
     antialias: true,
     powerPreference: 'high-performance',
   })
+  renderer.toneMapping = T.NeutralToneMapping
+  renderer.toneMappingExposure = 1.04
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(26, 1, 0.014, 80)
   const control = new OrbitControls(camera, canvas)
@@ -83,13 +95,13 @@ export function viewer(canvas: HTMLCanvasElement, pick: (name: string | null) =>
   control.zoomSpeed = 0.8
   const env = environment()
   scene.environment = env
-  scene.environmentIntensity = 0.88
-  const key = new T.DirectionalLight('#fff8f1', 1.16)
+  scene.environmentIntensity = 0.76
+  const key = new T.DirectionalLight('#fffaf3', 0.93)
   key.position.set(-4, 7, 3)
-  const rim = new T.DirectionalLight('#e5efff', 1.13)
+  const rim = new T.DirectionalLight('#e5efff', 0.81)
   rim.position.set(1, 3, -4)
   const shadow = contact()
-  scene.add(key, rim, new T.HemisphereLight('#fff', '#abaeb9', 0.62), shadow)
+  scene.add(key, rim, new T.HemisphereLight('#fff', '#a1a0a0', 0.42), shadow)
   const build = builder()
   bodywork(build)
   chassis(build)
@@ -128,9 +140,15 @@ export function viewer(canvas: HTMLCanvasElement, pick: (name: string | null) =>
     dirty = false
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const raycaster = new T.Raycaster()
+  let spinning = false
+  function spin(value: boolean) {
+    spinning = value
+    request()
+  }
   function render(now: number) {
     frame = 0
     const factor = reduced ? 1 : 1 - Math.exp(-Math.min((now - last) / 1000, 0.073) * 11)
+    const delta = Math.min((now - last) / 1000, 0.065)
     last = now
     let animating = false
     if (dirty) {
@@ -160,10 +178,17 @@ export function viewer(canvas: HTMLCanvasElement, pick: (name: string | null) =>
       }
       control.update()
     }
+    if (spinning && !moving) {
+      camera.position
+        .sub(control.target)
+        .applyAxisAngle(camera.up, delta * 0.32)
+        .add(control.target)
+      control.update()
+    }
     shadow.visible = !settings.system && !settings.isolated && !settings.xray && camera.position.y > 0.01
     shadow.material.opacity = 1 - settings.spread
     renderer.render(scene, camera)
-    if (animating || moving) request()
+    if (animating || moving || spinning) request()
   }
   function request() {
     if (!frame) frame = requestAnimationFrame(render)
@@ -212,17 +237,32 @@ export function viewer(canvas: HTMLCanvasElement, pick: (name: string | null) =>
       camera.fov = camera.aspect < 0.86 ? 94 : 79
     } else if (view === 'Komora silnika') {
       target.set(-1.39, 0.68, 0)
-      destination.copy(target).addScaledVector(direction.normalize(), Math.max(3, 4.59 / camera.aspect))
+      destination
+        .copy(target)
+        .addScaledVector(
+          direction.normalize(),
+          Math.max(3.41, (canvas.clientWidth > 700 ? 4.97 : 4.59) / camera.aspect),
+        )
       camera.fov = 26
     } else {
       camera.fov = 26
       const whole = settings.xray || (!settings.isolated && !settings.system)
-      if (whole) target.copy(view && view !== 'Perspektywa' ? new T.Vector3(0, 0.71, 0) : defaultCenter)
+      if (whole)
+        target.copy(
+          view && view !== 'Perspektywa'
+            ? new T.Vector3(view === 'Bok' && canvas.clientWidth >= 700 ? 0.1 : 0, 0.71, 0)
+            : defaultCenter,
+        )
       const narrow = camera.aspect < 1
       let radius = Math.max(1.33, (narrow ? 2.16 : 2.55) / camera.aspect) * (1 + 0.53 * settings.spread)
-      if (view === 'Bok') radius = Math.max(1.19, 2.58 / camera.aspect) * (1 + 0.43 * settings.spread)
+      if (view === 'Bok')
+        radius =
+          Math.max(1.28, (canvas.clientWidth < 700 ? 2.54 : 2.81) / camera.aspect) *
+          (1 + 0.43 * settings.spread)
       if (view === 'Z góry' || view === 'Podwozie')
-        radius = Math.max(1.49, 2.55 / camera.aspect) * (1 + 0.7 * settings.spread)
+        radius =
+          Math.max(1.49, (canvas.clientWidth < 700 ? 2.57 : 2.79) / camera.aspect) *
+          (1 + 0.7 * settings.spread)
       if (view === 'Przód' || view === 'Tył')
         radius = Math.max(1.57, 1.83 / camera.aspect) * (1 + 0.65 * settings.spread)
       direction.normalize()
@@ -272,7 +312,35 @@ export function viewer(canvas: HTMLCanvasElement, pick: (name: string | null) =>
     )
     return result[0]?.object.parent?.name ?? null
   }
+  // Raycast only after a short pause. Dragging and multi-touch never show a label.
+  let hoverId = 0
+  function hideLabel() {
+    clearTimeout(hoverId)
+    label.hidden = true
+  }
+  function hover(e: PointerEvent) {
+    hideLabel()
+    if (e.pointerType !== 'mouse' || e.buttons || spinning || settings.isolated || settings.xray) return
+    hoverId = window.setTimeout(() => {
+      if (moving || dirty || spinning) return
+      const part = hit(e)
+      if (!part) return
+      label.textContent = part
+      label.hidden = false
+      const rect = canvas.parentElement!.getBoundingClientRect()
+      label.style.left =
+        Math.max(
+          8,
+          Math.min(e.clientX - rect.left - label.offsetWidth / 2, rect.width - label.offsetWidth - 8),
+        ) + 'px'
+      label.style.top = Math.max(4, e.clientY - rect.top - label.offsetHeight - 15) + 'px'
+    }, 260)
+  }
+  control.addEventListener('change', hideLabel)
+  canvas.addEventListener('pointermove', hover)
+  canvas.addEventListener('pointerleave', hideLabel)
   function down(e: PointerEvent) {
+    hideLabel()
     if (e.isPrimary) start.set(e.clientX, e.clientY)
     else start.set(Infinity, Infinity)
   }
@@ -284,6 +352,7 @@ export function viewer(canvas: HTMLCanvasElement, pick: (name: string | null) =>
   canvas.addEventListener('pointerup', up)
   canvas.addEventListener('webglcontextrestored', request)
   function apply(next: Settings) {
+    hideLabel()
     const refit =
       next.system !== settings.system ||
       next.xray !== settings.xray ||
@@ -313,6 +382,10 @@ export function viewer(canvas: HTMLCanvasElement, pick: (name: string | null) =>
     control.update()
   }
   function dispose() {
+    hideLabel()
+    control.removeEventListener('change', hideLabel)
+    canvas.removeEventListener('pointermove', hover)
+    canvas.removeEventListener('pointerleave', hideLabel)
     observer.disconnect()
     control.dispose()
     canvas.removeEventListener('pointerdown', down)
@@ -350,6 +423,7 @@ export function viewer(canvas: HTMLCanvasElement, pick: (name: string | null) =>
     apply,
     fit,
     zoom,
+    spin,
     rotate,
     dispose,
   }

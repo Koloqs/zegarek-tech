@@ -48,6 +48,28 @@ test('rozstaw osi i wymiary gotowego nadwozia pozostają zbliżone do hatchbacka
   assert.ok(size.y > 1.44 && size.y < 1.6)
 })
 
+test('rozstaw kół hatchbacka odpowiada GI-43, a położenie osprzętu EC-499', () => {
+  const center = (name) =>
+    new Box3().setFromObject(parts.find((p) => p.name === name).group).getCenter(new Vector3())
+  for (const [axle, width] of [
+    ['przód', 1.47],
+    ['tył', 1.455],
+  ]) {
+    const left = center('Koło · ' + axle + ' · lewa strona')
+    const right = center('Koło · ' + axle + ' · prawa strona')
+    // The asymmetric hub cover extends beyond the centre of the tyre.
+    assert.ok(Math.abs(left.z - right.z - width) < 0.018)
+    assert.ok(Math.abs(left.x - right.x) < 0.001)
+  }
+  const block = center('Blok silnika')
+  const battery = center('Akumulator')
+  const primer = center('Ręczna pompka paliwa')
+  assert.ok(primer.x > block.x && battery.x < block.x)
+  assert.ok(battery.z > 0 && block.z < 0)
+  assert.ok(center('Przepływomierz powietrza').z > block.z)
+  assert.ok(center('Świece żarowe').x < block.x)
+})
+
 test('ruchome panele otwierają się na zewnątrz i wracają do położenia wyjściowego', () => {
   const hinged = parts.filter((p) => p.hinge)
   assert.equal(hinged.length, 6)

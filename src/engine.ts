@@ -168,10 +168,12 @@ export function engine(b: Builder) {
     'em',
     [0.03, 0.96, -0.13],
   )
-  box(trim, [-1.31, 0.748, -0.118], [0.288, 0.081, 0.529], 0.036)
+  box(trim, [-1.31, 0.748, -0.118], [0.307, 0.081, 0.543], 0.036)
   for (const s of sides) box(black, [-1.31 + 0.077 * s, 0.78, -0.118], [0.069, 0.05, 0.49], 0.018)
   for (let i = 0; i < 9; i++) box(trim, [-1.403 + 0.023 * i, 0.804, -0.126], [0.012, 0.013, 0.446])
   cylinder(black, [-1.298, 0.812, -0.287], 0.032, 0.021)
+  box(black, [-1.309, 0.813, -0.094], [0.06, 0.009, 0.208])
+  b.badge('NISSAN', [-1.309, 0.819, -0.094], [0, 0.044, 0.18], true, '#191a1b', '#767778', true)
   box(steel, [-1.298, 0.825, -0.287], [0.011, 0.004, 0.046])
   part(
     'Silnik',
@@ -380,16 +382,16 @@ export function engine(b: Builder) {
     'em',
     [-0.29, 0.34, 0.69],
   )
-  box(black, [-1.33, 0.691, 0.413], [0.264, 0.173, 0.196], 0.025)
-  for (let i = 0; i < 7; i++) box(trim, [-1.434 + 0.035 * i, 0.781, 0.413], [0.017, 0.015, 0.166])
+  box(black, [-1.33, 0.682, 0.475], [0.238, 0.168, 0.212], 0.025)
+  for (let i = 0; i < 7; i++) box(trim, [-1.434 + 0.035 * i, 0.769, 0.475], [0.017, 0.015, 0.166])
   pipe(trim, 0.039, [
-    [-1.43, 0.731, 0.413],
-    [-1.568, 0.735, 0.32],
-    [-1.6, 0.689, 0.077],
+    [-1.397, 0.727, 0.416],
+    [-1.497, 0.729, 0.305],
+    [-1.587, 0.692, 0.092],
     [-1.578, 0.578, 0.015],
   ])
   for (let i = 0; i < 9; i++)
-    ring(black, [-1.599 + i * 0.003, 0.696 + 0.003 * i, 0.113 + i * 0.02], 0.041, 0.006)
+    ring(black, [-1.582 + i * 0.008, 0.696 + 0.004 * i, 0.113 + i * 0.02], 0.041, 0.006)
   part(
     'Silnik',
     'Chłodnica cieczy',
@@ -397,6 +399,8 @@ export function engine(b: Builder) {
     'lc',
     [-0.77, 0.12, 0],
   )
+  cylinder(steel, [-1.813, 0.731, 0], 0.035, 0.023)
+  cylinder(b.amber, [-1.813, 0.745, 0], 0.024, 0.006)
   box(trim, [-1.81, 0.499, 0], [0.067, 0.452, 1.015], 0.02)
   for (let j = 0; j < 39; j++) box(steel, [-1.81, 0.31 + j * 0.01, 0], [0.078, 0.003, 0.918], 0)
   pipe(b.rubber, 0.023, [
@@ -448,19 +452,21 @@ export function engine(b: Builder) {
     'ec',
     [-0.49, 0.05, 0.69],
   )
-  box(black, [-1.607, 0.616, 0.521], [0.194, 0.211, 0.28], 0.014)
-  box(red, [-1.607, 0.721, 0.521], [0.206, 0.026, 0.29])
-  for (const s of sides) cylinder(s > 0 ? red : alloy, [-1.569, 0.746, 0.521 + s * 0.105], 0.019, 0.034)
-  box(steel, [-1.607, 0.739, 0.522], [0.216, 0.017, 0.024])
-  box(black, [-1.605, 0.741, 0.461], [0.125, 0.005, 0.056])
+  for (let i = 0; i < 6; i++) cylinder(trim, [-1.668, 0.733, 0.38 + 0.04 * i], 0.013, 0.011)
+  for (const z of [0.376, 0.586]) ring(steel, [-1.594, 0.759, z], 0.02, 0.004, 'y')
+  box(black, [-1.632, 0.616, 0.481], [0.194, 0.211, 0.28], 0.014)
+  box(red, [-1.632, 0.721, 0.481], [0.206, 0.026, 0.29])
+  for (const s of sides) cylinder(s > 0 ? red : alloy, [-1.594, 0.746, 0.481 + s * 0.105], 0.019, 0.034)
+  box(steel, [-1.632, 0.739, 0.482], [0.216, 0.017, 0.024])
+  box(black, [-1.635, 0.739, 0.413], [0.125, 0.005, 0.056])
   pipe(black, 0.009, [
-    [-1.569, 0.758, 0.416],
+    [-1.594, 0.758, 0.376],
     [-1.55, 0.744, 0.377],
     [-1.499, 0.638, 0.415],
     [-1.44, 0.576, 0.478],
   ])
   pipe(red, 0.009, [
-    [-1.57, 0.758, 0.626],
+    [-1.594, 0.758, 0.586],
     [-1.479, 0.739, 0.666],
     [-1.32, 0.642, 0.65],
   ])
@@ -491,6 +497,70 @@ export function engine(b: Builder) {
   )
   box(pale, [-1.594, 0.661, -0.548], [0.214, 0.139, 0.129], 0.046)
   cylinder(black, [-1.59, 0.738, -0.548], 0.034, 0.03)
+  pipe(trim, 0.011, [
+    [-1.663, 0.705, -0.549],
+    [-1.754, 0.731, -0.502],
+    [-1.815, 0.716, -0.406],
+  ])
+  // EC-499. The priming pump is on the bulkhead side of the engine bay.
+  part(
+    'Paliwo i wydech',
+    'Ręczna pompka paliwa',
+    'Służy do wypełnienia przewodów paliwem. W układzie YD znajduje się przy filtrze, z tyłu komory silnika.',
+    'ec#page=499',
+    [0.287, 0.265, 0.443],
+  )
+  cylinder(alloy, [-1.023, 0.631, 0.242], 0.061, 0.172)
+  cylinder(steel, [-1.023, 0.714, 0.242], 0.069, 0.026)
+  cylinder(black, [-1.023, 0.746, 0.242], 0.039, 0.042)
+  for (const s of sides)
+    pipe(trim, 0.009, [
+      [-1.023, 0.713, 0.242 + s * 0.052],
+      [-0.96, 0.68, 0.242 + s * 0.079],
+      [-0.911, 0.506, 0.248 + s * 0.084],
+    ])
+  part(
+    'Silnik',
+    'Przepływomierz powietrza',
+    'Mierzy ilość powietrza trafiającego do silnika. Sygnał odbiera sterownik wtrysku.',
+    'ec#page=499',
+    [-0.27, 0.53, 0.515],
+  )
+  box(black, [-1.449, 0.751, 0.36], [0.06, 0.051, 0.056], 0.007, [0, 0.6, 0])
+  box(steel, [-1.449, 0.777, 0.36], [0.038, 0.006, 0.029])
+  pipe(trim, 0.006, [
+    [-1.449, 0.769, 0.36],
+    [-1.418, 0.779, 0.304],
+    [-1.238, 0.757, 0.313],
+    [-1.128, 0.694, 0.36],
+  ])
+  part(
+    'Silnik',
+    'Świece żarowe',
+    'Podgrzewają okolice komory spalania, ułatwiając zimny rozruch silnika wysokoprężnego.',
+    'ec#page=499',
+    [-0.268, 0.521, -0.545],
+  )
+  for (let i = 0; i < 4; i++) {
+    const z = -0.3 + 0.12 * i
+    cylinder(steel, [-1.434, 0.692, z], 0.007, 0.054)
+    cylinder(gold, [-1.434, 0.724, z], 0.009, 0.022, 'y', 6)
+  }
+  box(steel, [-1.434, 0.726, -0.12], [0.012, 0.003, 0.373])
+  part(
+    'Silnik',
+    'Osłona cieplna kolektora',
+    'Ogranicza promieniowanie ciepła z gorącego układu wydechowego na osprzęt silnika.',
+    'em#page=111',
+    [-0.598, 0.71, -0.271],
+  )
+  b.grid(alloy, 22, 15, (u, v) => [
+    -1.451 - 0.138 * u,
+    0.708 + 0.02 * Math.sin(u * Math.PI) - 0.101 * u ** 6,
+    -0.341 + 0.356 * v,
+  ])
+  for (const z of [-0.307, -0.021]) cylinder(steel, [-1.48, 0.722, z], 0.008, 0.011, 'y', 6)
+
   part(
     'Napęd',
     'Sprzęgło i koło zamachowe',
@@ -591,6 +661,15 @@ export function engine(b: Builder) {
     [-0.605, -0.235, -0.34],
   )
   cylinder(steel, [-1.557, 0.412, -0.209], 0.072, 0.19)
+  for (const s of sides) {
+    b.grid(alloy, 32, 5, (u, v) => {
+      const a = u * Math.PI * 2,
+        r = 0.071 - 0.044 * v
+      return [-1.557 + Math.cos(a) * r, 0.41 + s * (0.097 + 0.041 * v), -0.209 + Math.sin(a) * r]
+    })
+    cylinder(steel, [-1.557, 0.41 + s * 0.143, -0.209], 0.029, 0.05)
+    ring(steel, [-1.557, 0.41 + s * 0.164, -0.209], 0.032, 0.006, 'y')
+  }
   for (const h of [0.31, 0.508]) ring(chrome, [-1.557, h, -0.209], 0.073, 0.007, 'y')
   part(
     'Paliwo i wydech',

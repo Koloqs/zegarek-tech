@@ -2,15 +2,15 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
-  Armchair,
+  Pause,
+  Camera,
+  Check,
+  Rotate3D,
   BookOpen,
   Box,
-  CarFront,
   ChevronDown,
   ChevronRight,
   CircleHelp,
-  Cog,
-  Disc3,
   Focus,
   Layers,
   Maximize,
@@ -39,33 +39,38 @@ const initial: Settings = {
   xray: false,
 }
 const joints: Joint[] = ['Maska', 'Drzwi', 'Bagażnik']
-const paths: Record<string, string> = {
-  'Paliwo i wydech': 'M3 21h11M5 21V4h8v17M6 10h6m2 3h2v4a2 2 0 0 0 4 0V7l-3-3m3 7h-2V6',
-  Silnik: 'M2 9v8m0-4h3m0-5h3l2-3h6v3h3v3h2V9h2v9h-2v-2h-2v3H9l-3-3H5V8ZM9 2h7m-3 0v3',
-  Zawieszenie: 'M8 3h8m-4 0v3m-5 2 10-2m-10 5 10-2m-10 5 10-2m-10 5 10-2m-5 2v4m-4 0h8',
-  Nadwozie:
-    'M3 17h1m4 0h8m4 0h2v-5l-3-1-3-5H8l-4 5-2 2v4h1Zm3 2a2 2 0 1 0 0-4 2 2 0 1 0 0 4Zm12 0a2 2 0 1 0 0-4 2 2 0 1 0 0 4ZM5 11h14m-7-5v5',
-  Maska: 'M2 6l6 5 4-5h5l4 6v5H3v-4h5m-2 5v1m12-1v1M9 11h10',
-  Drzwi: 'M4 20V10l5-6h10v16H4Zm0-10h15m-5 4h2',
-  Bagażnik: 'M22 4l-5 7h3l2 3v3H2v-5l4-1 4-5h6l1 5H6m0 7v1m12-1v1',
+function PanelIcon({ joint }: { joint: Joint }) {
+  return (
+    <svg
+      viewBox="0 0 42 23"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    >
+      <path d="M5 18H2v-5l2-2 9-2 6-5q1-1 4-1h8l6 7 3 2v6h-4M13 18h15M14 9h20M24 9V4" />
+      <circle cx="9" cy="18" r="3.3" />
+      <circle cx="32" cy="18" r="3.3" />
+      {joint === 'Drzwi' ? (
+        <path d="M15 10v7h9v-7m-3 2h1" stroke="var(--accent)" />
+      ) : joint === 'Maska' ? (
+        <path d="M3 4l10 5" stroke="var(--accent)" strokeWidth="2.4" />
+      ) : (
+        <path d="M31 3l10-1" stroke="var(--accent)" strokeWidth="2.4" />
+      )}
+    </svg>
+  )
 }
-function SymbolIcon({ name }: { name: string }) {
-  if (paths[name])
-    return (
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d={paths[name]} />
-      </svg>
-    )
-  const Icon = name === 'Napęd' ? Cog : name === 'Hamulce' ? Disc3 : name === 'Wnętrze' ? Armchair : CarFront
-  return <Icon />
+function Thumbnail({ index }: { index: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="thumb"
+      style={{ backgroundPosition: (index % 2) * 100 + '% ' + (Math.floor(index / 2) * 100) / 3 + '%' }}
+    />
+  )
 }
 function lessonFor(part: Viewer['parts'][number]) {
   if (part.system === 'Napęd') return 2
@@ -123,12 +128,14 @@ function Dialog({
             <h3>Obracanie i zbliżenie</h3>
             <p>
               Przeciągnij jednym palcem lub lewym przyciskiem myszy. Zbliż dwoma palcami lub kółkiem myszy.
-              Przesuń obraz dwoma palcami lub prawym przyciskiem.
+              Przesuń obraz dwoma palcami lub prawym przyciskiem. Przycisk 360° obraca model do chwili, gdy
+              dotkniesz widoku lub zatrzymasz obrót.
             </p>
             <h3>Wybór części</h3>
             <p>
-              Kliknij model lub wybierz element z katalogu. Wybierz „Izoluj”, aby zobaczyć samą część. Widok
-              możesz zmienić w menu kamery nad samochodem.
+              Najedź na część, aby odczytać nazwę. Kliknij model lub wybierz element z katalogu. Klawisz /
+              otwiera wyszukiwarkę. Wybierz „Izoluj”, aby zobaczyć samą część. Widok możesz zmienić w menu
+              kamery nad samochodem.
             </p>
             <h3>Rozkładanie i otwieranie</h3>
             <p>
@@ -153,6 +160,15 @@ function Dialog({
             </p>
             <a href={specs} target="_blank" rel="noreferrer">
               Auto-Data · wymiary, wersja i zdjęcia <ArrowUpRight />
+            </a>
+            <a href={chapter('gi#page=43')} target="_blank" rel="noreferrer">
+              GI-43 · wymiary hatchbacka, ogumienie i rozstaw kół <ArrowUpRight />
+            </a>
+            <a href="https://www.youtube.com/watch?v=XOJd3ZuTbk4&t=44s" target="_blank" rel="noreferrer">
+              Test Drive Hero · nadwozie i wnętrze N16 1.5 z 2001 r. <ArrowUpRight />
+            </a>
+            <a href="https://www.youtube.com/watch?v=DJ9gs_lfV0U" target="_blank" rel="noreferrer">
+              Test Drive Hero · przód i kokpit sedana 2.2 Di z 2002 r. <ArrowUpRight />
             </a>
             <a href={interior} target="_blank" rel="noreferrer">
               Autozine · wygląd kabiny N16, wersja 1.5 <ArrowUpRight />
@@ -200,6 +216,7 @@ function Dialog({
 
 export default function App() {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const hoverLabel = useRef<HTMLSpanElement>(null)
   const api = useRef<Viewer | null>(null)
   const [parts, setParts] = useState<Viewer['parts']>([])
   const [settings, set] = useState(initial)
@@ -209,6 +226,8 @@ export default function App() {
   const [drawer, openDrawer] = useState(false)
   const [full, expand] = useState(false)
   const [view, setView] = useState<View>('Perspektywa')
+  const [spinning, spin] = useState(false)
+  const searchBox = useRef<HTMLInputElement>(null)
   const [failed, fail] = useState(false)
   const { system, opened, spread, selected, isolated, xray } = settings
   const active = parts.find((p) => p.name === selected)
@@ -231,10 +250,26 @@ export default function App() {
     openDrawer(!!name)
     if (name) expand(false)
   }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (modal || e.target instanceof HTMLInputElement || e.metaKey || e.altKey || e.ctrlKey) return
+      if (e.key === '/') {
+        e.preventDefault()
+        spin(false)
+        expand(false)
+        openDrawer(true)
+        set((current) => ({ ...current, selected: null, isolated: false, xray: false }))
+        requestAnimationFrame(() => searchBox.current?.focus())
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [modal])
+  useEffect(() => api.current?.spin(spinning && !modal), [spinning, modal])
   const selectFromCanvas = useEffectEvent(select)
   useEffect(() => {
     try {
-      const current = viewer(canvas.current!, selectFromCanvas)
+      const current = viewer(canvas.current!, selectFromCanvas, hoverLabel.current!)
       api.current = current
       setParts(current.parts)
       return () => current.dispose()
@@ -245,6 +280,7 @@ export default function App() {
   }, [])
   useEffect(() => api.current?.apply(settings), [settings])
   function choose(next: System | null) {
+    spin(false)
     set({ ...initial, system: next })
     search('')
     setView('Perspektywa')
@@ -258,10 +294,12 @@ export default function App() {
     })
   }
   function slide(value: number) {
+    spin(false)
     if (view === 'Kabina' || view === 'Komora silnika' || isolated || xray) setView('Perspektywa')
     change({ isolated: false, xray: false, spread: value })
   }
   function angle(v: View) {
+    spin(false)
     if (v === 'Kabina' || v === 'Komora silnika') {
       const state = { ...initial, opened: v === 'Kabina' ? [] : ['Maska'] }
       set(state)
@@ -273,6 +311,7 @@ export default function App() {
     setView(v)
   }
   function browse(name: string) {
+    spin(false)
     const p = parts.find((p) => p.name === name)
     if (!p) return
     set({ ...initial, system: p.system, selected: name, isolated: true })
@@ -308,10 +347,18 @@ export default function App() {
             <Search />
             <input
               placeholder="Szukaj części…"
+              ref={searchBox}
               aria-label="Szukaj części"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  search('')
+                  searchBox.current?.blur()
+                }
+              }}
               value={query}
               onChange={(e) => search(e.target.value)}
             />
+            {!query && <kbd aria-hidden="true">/</kbd>}
             {query && (
               <button aria-label="Wyczyść" onClick={() => search('')}>
                 <X />
@@ -394,12 +441,12 @@ export default function App() {
           ) : (
             <>
               <button className="row chosen" onClick={() => choose(null)}>
-                <CarFront />
-                Cały samochód
+                <Thumbnail index={0} />
+                Cały samochód <Check />
               </button>
-              {systems.map((s) => (
+              {systems.map((s, i) => (
                 <button className="row" key={s} onClick={() => choose(s)}>
-                  <SymbolIcon name={s} />
+                  <Thumbnail index={i + 1} />
                   {s}
                   <ChevronRight />
                 </button>
@@ -437,7 +484,11 @@ export default function App() {
     <main
       className={full ? 'full' : ''}
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && !modal) expand(false)
+        if (e.key === 'Escape' && !modal && !(e.target instanceof HTMLInputElement)) {
+          expand(false)
+          spin(false)
+          openDrawer(false)
+        }
       }}
     >
       <header className="toolbar">
@@ -467,6 +518,7 @@ export default function App() {
           </button>
           <button aria-label="Sterowanie" title="Sterowanie" onClick={() => dialog('Sterowanie')}>
             <CircleHelp />
+            <span>Sterowanie</span>
           </button>
         </div>
       </header>
@@ -482,8 +534,11 @@ export default function App() {
           <canvas
             aria-label="Interaktywny model 3D Almery"
             tabIndex={0}
+            onPointerDown={() => spin(false)}
+            onWheel={() => spin(false)}
             ref={canvas}
             onKeyDown={(e) => {
+              spin(false)
               if (e.key === '+' || e.key === '=') api.current?.zoom(0.83)
               if (e.key === '-') api.current?.zoom(1.2)
               if (e.key.toLowerCase() === 'r') choose(null)
@@ -493,6 +548,7 @@ export default function App() {
               }
             }}
           />
+          <span ref={hoverLabel} className="partHint" aria-hidden="true" hidden />
           {(!parts.length || failed) && (
             <div className="loading">
               {failed
@@ -515,7 +571,7 @@ export default function App() {
             </p>
           </div>
           <label className="camera">
-            <Box />
+            <Camera />
             <span>{view}</span>
             <ChevronDown />
             <select aria-label="Widok kamery" value={view} onChange={(e) => angle(e.target.value as View)}>
@@ -547,6 +603,20 @@ export default function App() {
               </button>
             </div>
           </div>
+          {view !== 'Kabina' && view !== 'Komora silnika' && (
+            <button
+              aria-label="Automatyczny obrót"
+              aria-pressed={spinning}
+              className="spin"
+              title="Automatyczny obrót"
+              onClick={() => {
+                if (!spinning && view !== 'Perspektywa') angle('Perspektywa')
+                spin((v) => !v)
+              }}
+            >
+              {spinning ? <Pause /> : <Rotate3D />}360°
+            </button>
+          )}
           <div className="bottom">
             <div className="openers">
               {(!system || system === 'Nadwozie') &&
@@ -562,7 +632,7 @@ export default function App() {
                       aria-pressed={!!names.length && names.every((n) => opened.includes(n))}
                       onClick={() => toggle(names)}
                     >
-                      <SymbolIcon name={joint} />
+                      <PanelIcon joint={joint} />
                       {joint}
                     </button>
                   )
