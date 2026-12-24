@@ -1,245 +1,599 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUpRight, ChevronRight, Clock3, Info, MapPin, RotateCw, Search, X } from 'lucide-react'
-import ParkingMap from './parking/ParkingMap.tsx'
-import { CITY_PARKING, OSM_COPYRIGHT, SNAPSHOT_MAX_AGE } from './parking/config.ts'
-import { buildCatalog, FILTERS, filterSpots, KINDS, SIDES } from './parking/catalog.ts'
-import type { Filter, Spot } from './parking/catalog.ts'
-import { STATUSES } from './parking/legality.ts'
-import type { Status } from './parking/legality.ts'
-import { useSnapshot } from './parking/snapshot.ts'
-import { wroclawskaObservations } from './parking/wroclawska-observations.ts'
-import './App.css'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Armchair,
+  BookOpen,
+  Box,
+  CarFront,
+  ChevronDown,
+  ChevronRight,
+  CircleHelp,
+  Cog,
+  Disc3,
+  Focus,
+  Layers,
+  Maximize,
+  Minus,
+  Mouse,
+  Move3d,
+  Plus,
+  RotateCcw,
+  Scan,
+  Search,
+  X,
+  Menu,
+  PlayCircle,
+} from 'lucide-react'
+import { systems, type System, type Joint } from './model.ts'
+import { viewer, views, type Viewer, type View, type Settings } from './viewer.ts'
+import { specs, interior, chapter, publications, matchQuery, sourceName } from './sources.ts'
+import Lessons from './Lessons.tsx'
 
-const date = new Intl.DateTimeFormat('pl-PL', { dateStyle: 'medium', timeZone: 'Europe/Warsaw' })
-const formatDate = (value: string) => Number.isFinite(Date.parse(value)) ? date.format(new Date(value)) : 'brak danych'
-const accessLabels = { public: 'Ogólnodostępny', private: 'Prywatny', restricted: 'Ograniczony', unknown: 'Brak danych' }
-const feeLabels = { paid: 'Płatny', free: 'Bezpłatny', conditional: 'Zależna od warunków', unknown: 'Brak danych' }
-
-function StatusMark({ status }: { status: Status }) {
-  const { symbol } = STATUSES[status]
-  return <span aria-hidden="true" className={`status-mark status-${status}`}>{symbol}</span>
+const initial: Settings = {
+  system: null,
+  selected: null,
+  opened: [],
+  spread: 0,
+  isolated: false,
+  xray: false,
 }
-
-function SpotDetail({ spot, close }: { spot: Spot; close: () => void }) {
-  const { legality, osm } = spot
-  const sidewalk = spot.kind === 'sidewalk'
-  const context = spot.kind === 'context' || sidewalk
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [spot.id])
-  return <article className="spot-detail" aria-labelledby="spot-heading">
-    <div className="detail-top">
-      <span>{KINDS[spot.kind]} · {Math.round(spot.distance)} m od ZSE</span>
-      <button type="button" className="icon-button" aria-label="Zamknij szczegóły" onClick={close}><X size={20} /></button>
-    </div>
-    <h2 id="spot-heading" ref={heading} tabIndex={-1}>{spot.name}</h2>
-    <div className={`detail-status status-${legality.status}`}>
-      <StatusMark status={legality.status} />
-      <div><strong>{STATUSES[legality.status].label}</strong><p>{legality.reason}</p></div>
-    </div>
-    <dl className="spot-facts">
-      <div><dt>Typ</dt><dd>{spot.typeLabel}</dd></div>
-      {sidewalk ? <div><dt>{osm ? 'Szerokość wg OSM' : 'Wolne przejście'}</dt><dd>{spot.sidewalkWidth ?? 'Brak pomiaru'}</dd></div> : context ? <>
-        <div><dt>Kierunek ruchu wg OSM</dt><dd>{spot.oneWay ? 'Jednokierunkowy' : 'Brak potwierdzonego ruchu jednokierunkowego'}</dd></div>
-        <div><dt>Chodnik wg OSM</dt><dd>{spot.sidewalk}</dd></div>
-      </> : <>
-        <div><dt>Dostęp</dt><dd>{accessLabels[legality.access]}</dd></div>
-        <div><dt>Opłata</dt><dd>{feeLabels[legality.fee]}</dd></div>
-        <div><dt>Liczba stanowisk</dt><dd>{spot.capacity ?? 'Brak danych'}</dd></div>
-      </>}
-      {spot.trafficSide && <div><dt>{spot.oneWay ? 'Strona w kierunku jazdy' : 'Strona wg kierunku drogi w OSM'}</dt><dd>{SIDES[spot.trafficSide]}</dd></div>}
-      {spot.orientation && <div><dt>Ustawienie</dt><dd>{spot.orientation} {spot.orientationSource && '(odczyt z ortofotomapy)'}</dd></div>}
-      {spot.accessible && <div><dt>Miejsca dla osób z niepełnosprawnościami</dt><dd>{spot.disabledCapacity ?? 'Oznaczone w OSM'}</dd></div>}
-    </dl>
-    {(spot.local || spot.observation || legality.conditions.length > 0 || spot.crossesBoundary || spot.geometry.incomplete || spot.kind === 'street' || context) && <div className="detail-notes">
-      <h3>Zasady i uwagi</h3>
-      <ul>
-        {legality.conditions.map(condition => <li key={condition}>{condition}</li>)}
-        {spot.crossesBoundary && <li>Część geometrii wykracza poza granicę 500 m.</li>}
-        {spot.geometry.incomplete && <li>Pokazano dostępne fragmenty geometrii.</li>}
-        {spot.observation && <li>{spot.observation.note}</li>}
-        {spot.local && <li>{spot.local.note}</li>}
-        {spot.kind === 'street' && <li>Linia wskazuje odcinek drogi opisany tagiem parkowania. Dokładne położenie stanowisk jest nieznane.</li>}
-        {context && <>
-          {!sidewalk && legality.status !== 'prohibited' && <li>Na jezdni sprawdź zakazy, skrzyżowania, przejścia i wjazdy. Pojazd musi być widoczny i nie może utrudniać ruchu.</li>}
-          {spot.oneWay && legality.status !== 'prohibited' && <li>Na obszarze zabudowanym na ulicy jednokierunkowej ustawa przewiduje wyjątek od zakazu postoju przy lewej krawędzi. Nadal obowiązują pozostałe ograniczenia.</li>}
-          {legality.status !== 'prohibited' && <li>Na drodze dla pieszych sprawdź oznakowanie, ustawienie pojazdu i co najmniej 1,5 m wolnego przejścia. Szerokość całego chodnika może różnić się od szerokości dostępnej pieszym.</li>}
-          <li><a href="https://eli.gov.pl/eli/DU/1997/602/ogl">Art. 46–49 Prawa o ruchu drogowym</a></li>
-        </>}
-      </ul>
-    </div>}
-    <div className="detail-source">
-      <strong>Źródło i pewność</strong>
-      {!context && !spot.local && <p>{legality.certainty}. {legality.basis === 'inferred' ? 'Klasyfikacja na podstawie zakresu i kompletności tagów OSM.'
-        : legality.basis === 'osm' ? 'Ograniczenia z tagów OSM wymagają porównania z oznakowaniem.' : 'Klasyfikacja wykorzystuje udokumentowane ustalenie.'}</p>}
-      {osm && <>
-        <p>Ostatnia edycja obiektu OSM · {osm.updatedAt ? formatDate(osm.updatedAt) : 'brak daty'}</p>
-        <a href={`https://www.openstreetmap.org/${osm.type}/${osm.id}`} target="_blank" rel="noreferrer">Otwórz obiekt w OpenStreetMap <ArrowUpRight size={15} /></a>
-      </>}
-      {spot.observation && <p><a href={spot.observation.url} target="_blank" rel="noreferrer">Ortofotomapa GUGiK · obserwacja z 20 gru 2026 <ArrowUpRight size={15} /></a></p>}
-      {spot.local && <>
-        <p><a href={spot.local.url} target="_blank" rel="noreferrer">Ortofotomapa GUGiK · obserwacja z {formatDate(spot.local.checkedAt)} <ArrowUpRight size={15} /></a></p>
-        {spot.local.sources?.map(source => <p key={source.url}>
-          <a href={source.url} target="_blank" rel="noreferrer">{source.label} <ArrowUpRight size={15} /></a>
-        </p>)}
-      </>}
-      {legality.verification && <>
-        <p><a href={legality.verification.url} target="_blank" rel="noreferrer">{legality.verification.label} <ArrowUpRight size={15} /></a></p>
-        <p>Data sprawdzenia źródła · {formatDate(legality.verification.checkedAt)}</p>
-        {legality.verification.sources?.map(source => <p key={source.url}>
-          <a href={source.url} target="_blank" rel="noreferrer">{source.label} <ArrowUpRight size={15} /></a>
-        </p>)}
-      </>}
-    </div>
-  </article>
+const joints: Joint[] = ['Maska', 'Drzwi', 'Bagażnik']
+const paths: Record<string, string> = {
+  'Paliwo i wydech': 'M3 21h11M5 21V4h8v17M6 10h6m2 3h2v4a2 2 0 0 0 4 0V7l-3-3m3 7h-2V6',
+  Silnik: 'M2 9v8m0-4h3m0-5h3l2-3h6v3h3v3h2V9h2v9h-2v-2h-2v3H9l-3-3H5V8ZM9 2h7m-3 0v3',
+  Zawieszenie: 'M8 3h8m-4 0v3m-5 2 10-2m-10 5 10-2m-10 5 10-2m-10 5 10-2m-5 2v4m-4 0h8',
+  Nadwozie:
+    'M3 17h1m4 0h8m4 0h2v-5l-3-1-3-5H8l-4 5-2 2v4h1Zm3 2a2 2 0 1 0 0-4 2 2 0 1 0 0 4Zm12 0a2 2 0 1 0 0-4 2 2 0 1 0 0 4ZM5 11h14m-7-5v5',
+  Maska: 'M2 6l6 5 4-5h5l4 6v5H3v-4h5m-2 5v1m12-1v1M9 11h10',
+  Drzwi: 'M4 20V10l5-6h10v16H4Zm0-10h15m-5 4h2',
+  Bagażnik: 'M22 4l-5 7h3l2 3v3H2v-5l4-1 4-5h6l1 5H6m0 7v1m12-1v1',
 }
-
-function App() {
-  const { snapshot, request, reload } = useSnapshot()
-  const [filter, setFilter] = useState<Filter>('all')
-  const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [focusId, setFocusId] = useState<{ id: string } | null>(null)
-  const lastTrigger = useRef<HTMLElement | null>(null)
-  const catalog = useMemo(() => buildCatalog(snapshot?.elements ?? [], Date.now(), wroclawskaObservations), [snapshot])
-  const roadMode = filter === 'roads'
-  const sidewalkMode = filter === 'kerb'
-  const visible = useMemo(() => {
-    const entries = roadMode ? catalog.roads : sidewalkMode || filter === 'all' && query.trim()
-      ? [...catalog.spots, ...catalog.sidewalkReviews] : catalog.spots
-    return filterSpots(entries, filter, query)
-  }, [catalog, filter, query, roadMode, sidewalkMode])
-  const selected = visible.find(spot => spot.id === selectedId)
-  const stale = snapshot && Date.now() - Date.parse(snapshot.osmBase) > SNAPSHOT_MAX_AGE
-
-  const select = useCallback((id: string, focus = false) => {
-    const active = document.activeElement
-    if (active instanceof HTMLElement && !active.closest('.spot-detail')) lastTrigger.current = active
-    setSelectedId(id)
-    setFocusId(focus ? { id } : null)
-  }, [])
-
-  const close = useCallback(() => {
-    setSelectedId(null)
-    setFocusId(null)
-    const trigger = lastTrigger.current
-    if (trigger && trigger !== document.body) requestAnimationFrame(() => trigger.focus({ preventScroll: true }))
-  }, [])
-
+function SymbolIcon({ name }: { name: string }) {
+  if (paths[name])
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d={paths[name]} />
+      </svg>
+    )
+  const Icon = name === 'Napęd' ? Cog : name === 'Hamulce' ? Disc3 : name === 'Wnętrze' ? Armchair : CarFront
+  return <Icon />
+}
+function lessonFor(part: Viewer['parts'][number]) {
+  if (part.system === 'Napęd') return 2
+  if (part.system === 'Hamulce') return 4
+  if (part.system !== 'Silnik') return
+  if (/cieczy|chłodnic|Termostat|wyrównawczy/.test(part.name)) return 3
+  if (/Turbosprężarka|Kolektor|powietrza/.test(part.name)) return 1
+  if (/Tłok|Wał|Głowica|Blok|Wtryskiwacze/.test(part.name)) return 0
+}
+function confidence(part: Viewer['parts'][number]) {
+  if (part.system === 'Nadwozie') return 'Średnia · proporcje na podstawie zdjęć.'
+  if (part.system === 'Wnętrze') return 'Niska · wyposażenie dobrano orientacyjnie.'
+  if (/Przewody|Wiązka|Pasek|Łańcuchy|Wałki|wydechowa/.test(part.name))
+    return 'Niska · układ schematyczny, bez dokładnej trasy lub wymiarów.'
+  return 'Średnia · funkcja według dokumentacji N16, geometria i położenie przybliżone.'
+}
+type DialogName = 'Źródła i założenia' | 'Sterowanie' | 'Jak to działa'
+function Dialog({
+  name,
+  close,
+  show,
+  topic,
+}: {
+  name: DialogName
+  topic: number
+  close: () => void
+  show: (s: string) => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    if (!selected) return
-    const handleKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close() }
-    document.addEventListener('keydown', handleKey)
-    return () => document.removeEventListener('keydown', handleKey)
-  }, [selected, close])
-
-  function reset() {
-    setFilter('all')
-    setQuery('')
-    setSelectedId(null)
-    setFocusId(null)
-  }
-
-  function changeFilter(value: Filter) {
-    setFilter(value)
-    setSelectedId(null)
-    setFocusId(null)
-  }
-
-  return <main className="app-shell">
-    <header className="topbar">
-      <a className="brand" href="/" aria-label="zegarek.tech — strona główna"><span className="brand-icon"><Clock3 size={19} /></span><span>zegarek<span className="brand-dot">.</span>tech</span></a>
-      <nav className="topbar-nav" aria-label="Nawigacja"><a href="#mapa" aria-current="location">Mapa</a><a href="#jak-czytac">Zasady i źródła <ArrowDown size={14} /></a></nav>
-    </header>
-
-    <section className="intro" aria-labelledby="page-title">
-      <div>
-        <p className="area-label"><MapPin size={16} aria-hidden="true" /> Żary, ul. Jana Długosza 23</p>
-        <h1 id="page-title">Parkowanie przy <span>ZSE.</span></h1>
-        <p className="intro-lead">Miejsca postojowe w promieniu 500 m od szkoły wraz z informacją o dostępie i ograniczeniach.</p>
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  return (
+    <dialog
+      aria-label={name}
+      ref={ref}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === ref.current) close()
+      }}
+    >
+      <div className="dialogBody">
+        <header>
+          <h2>{name}</h2>
+          <button aria-label="Zamknij" onClick={close}>
+            <X />
+          </button>
+        </header>
+        {name === 'Jak to działa' ? (
+          <Lessons show={show} initialTopic={topic} />
+        ) : name === 'Sterowanie' ? (
+          <>
+            <h3>Obracanie i zbliżenie</h3>
+            <p>
+              Przeciągnij jednym palcem lub lewym przyciskiem myszy. Zbliż dwoma palcami lub kółkiem myszy.
+              Przesuń obraz dwoma palcami lub prawym przyciskiem.
+            </p>
+            <h3>Wybór części</h3>
+            <p>
+              Kliknij model lub wybierz element z katalogu. Wybierz „Izoluj”, aby zobaczyć samą część. Widok
+              możesz zmienić w menu kamery nad samochodem.
+            </p>
+            <h3>Rozkładanie i otwieranie</h3>
+            <p>
+              Przesuń suwak dla całego auta lub wybierz układ i rozłóż go osobno. Przyciski pod modelem
+              otwierają panele nadwozia. Pojedyncze drzwi otworzysz w ich szczegółach.
+            </p>
+            <p>Po ustawieniu fokusu na modelu użyj strzałek, + i −. Klawisz R przywraca widok początkowy.</p>
+          </>
+        ) : (
+          <>
+            <h3>Przyjęty wariant</h3>
+            <p>
+              Nissan Almera II N16, rok 2002, diesel 2.2. Przyjęto europejskiego pięciodrzwiowego hatchbacka
+              sprzed modernizacji, kierownicę po lewej, silnik YD22DDT 110 KM, przedni napęd i ręczną skrzynię
+              5-biegową. Dokładna odmiana wymaga weryfikacji po VIN lub zdjęciach auta.
+            </p>
+            <h3>Model edukacyjny</h3>
+            <p>
+              Autorska rekonstrukcja 3D. Proporcje oparto na wymiarach katalogowych i fotografiach. Kolor,
+              felgi i tapicerka są umowne. Kształty, przebieg przewodów, ustawienie podzespołów i ruch przy
+              rozkładaniu są przybliżone. Do napraw użyj dokumentacji właściwej dla VIN.
+            </p>
+            <a href={specs} target="_blank" rel="noreferrer">
+              Auto-Data · wymiary, wersja i zdjęcia <ArrowUpRight />
+            </a>
+            <a href={interior} target="_blank" rel="noreferrer">
+              Autozine · wygląd kabiny N16, wersja 1.5 <ArrowUpRight />
+            </a>
+            <a href="https://www.ebay.com/itm/235105586523" target="_blank" rel="noreferrer">
+              Zdjęcie komory · YD22DDT 110 KM, 2002 <ArrowUpRight />
+            </a>
+            <a
+              href="https://ambiponto.com/en/detalhe/130585/parts/rear-axle-with-discs-nissan-almera-ii-sedan-2000-2001-2002-2003-2004-2005-2006-2007-2008-2009-2010-2011-2012-2013-2014-2015-2016-2017-2018-2019-2020-2021-2022-2023-2024-2025"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Ambiponto · tylna belka N16, porównanie z sedanem <ArrowUpRight />
+            </a>
+            <a
+              href="https://www.b-parts.com/auto-parts/vehicle/nissan-almera-ii-hatchback-n16-22-di-2000-950599"
+              target="_blank"
+              rel="noreferrer"
+            >
+              B-Parts · katalog części wersji 2.2 Di <ArrowUpRight />
+            </a>
+            <a
+              href="https://afdc.energy.gov/vehicles/how-do-diesel-cars-work"
+              target="_blank"
+              rel="noreferrer"
+            >
+              U.S. DOE · zasady działania diesla <ArrowUpRight />
+            </a>
+            <h3>Instrukcja serwisowa N16 z 2001 r.</h3>
+            <p>
+              Rysunki zespołów z tej samej generacji. Dla silnika wykorzystano sekcje YD. Wyposażenie i
+              warianty części mogły się różnić.
+            </p>
+            {Object.entries(publications).map(([id, title]) => (
+              <a key={id} href={chapter(id)} target="_blank" rel="noreferrer">
+                {id.toUpperCase()} · {title} <ArrowUpRight />
+              </a>
+            ))}
+          </>
+        )}
       </div>
-    </section>
+    </dialog>
+  )
+}
 
-    <section className="workspace" id="mapa" aria-label="Mapa i katalog parkingów">
-      <div className="map-toolbar">
-        <label className="search-field"><Search size={18} aria-hidden="true" />
-          <input type="search" aria-label="Szukaj miejsc" placeholder="Szukaj po nazwie lub typie" value={query} onChange={event => {
-            setQuery(event.target.value)
-            setSelectedId(null)
-            setFocusId(null)
-          }} />
-        </label>
-        <label className="filter-field"><span>Filtr</span>
-          <select aria-label="Filtr miejsc" value={filter} onChange={event => changeFilter(event.target.value as Filter)}>
-            {Object.entries(FILTERS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-        </label>
-        <button className="quick-filter" type="button" aria-pressed={filter === 'parallel'}
-          onClick={() => changeFilter(filter === 'parallel' ? 'all' : 'parallel')}>Równoległe</button>
-        <button className="quick-filter" type="button" aria-pressed={roadMode}
-          onClick={() => changeFilter(roadMode ? 'all' : 'roads')}>Ulice do sprawdzenia</button>
-        <button className="quick-filter" type="button" aria-pressed={sidewalkMode}
-          onClick={() => changeFilter(sidewalkMode ? 'all' : 'kerb')}>Chodniki</button>
-        {(filter !== 'all' || query) && <button className="text-button" type="button" onClick={reset}>Pokaż wszystkie</button>}
-      </div>
-      <div className="map-layout">
-        <ParkingMap spots={visible} selectedId={selected?.id ?? null} focusId={focusId} onSelect={select} />
-        <aside className="parking-panel" aria-label="Katalog miejsc">
-          <div className="panel-heading">
-            <h2>{roadMode ? 'Ulice do sprawdzenia' : sidewalkMode ? 'Chodniki i postój' : 'Miejsca na mapie'}</h2>
-            <span className="spot-count" aria-live="polite" aria-label={`Liczba obiektów: ${visible.length}`}>{visible.length}</span>
-          </div>
-          <div className="data-status" role="status">
-            {snapshot && <span>Stan bazy OSM · {formatDate(snapshot.osmBase)}</span>}
-            {request === 'loading' && !snapshot && <span>Wczytywanie danych parkingowych…</span>}
-            {request === 'error' && <span>{snapshot ? 'Wyświetlamy ostatnie zapisane dane.' : 'Dane parkingowe są chwilowo niedostępne.'}</span>}
-            {stale && <span>Zapis jest starszy niż 48 godzin. Sprawdź aktualne oznakowanie.</span>}
-            {request === 'error' && <button type="button" className="text-button" onClick={reload}><RotateCw size={15} /> Wczytaj ponownie</button>}
-            {catalog.withoutGeometry > 0 && <span>OSM zwrócił obiekty bez geometrii pozwalającej sprawdzić, czy leżą w promieniu.</span>}
-          </div>
-          {roadMode && <p className="road-note">Sprawdzony obszar to 200 m od ZSE. Niebieskie linie pokazują osobno zmapowane chodniki. Na pobliskich ulicach sprawdź znaki i wolne przejście.</p>}
-          {sidewalkMode && <p className="road-note">Niebieskie linie wskazują chodniki do sprawdzenia. Przed postojem sprawdź oznakowanie i co najmniej 1,5 m wolnego przejścia dla pieszych.</p>}
-          <ul className="spot-list" aria-label={roadMode ? 'Lista odcinków ulic' : sidewalkMode ? 'Lista chodników i miejsc postojowych' : 'Lista obiektów parkingowych'}>
-            {visible.map(spot => <li key={spot.id}>
-              <button type="button" className="spot-card" aria-expanded={selected?.id === spot.id} onClick={() => select(spot.id, true)}>
-                <span className={`spot-kind kind-${spot.kind}`} aria-hidden="true">{spot.kind === 'lot' ? 'P' : spot.kind === 'space' ? 'S' : spot.kind === 'street' ? '↔' : spot.kind === 'context' ? '!' : spot.kind === 'sidewalk' ? '↟' : 'G'}</span>
-                <span className="spot-copy">
-                  <strong>{spot.name}</strong>
-                  <span>{spot.trafficSide ? SIDES[spot.trafficSide] : spot.kind === 'context' && spot.oneWay ? 'Jednokierunkowa' : KINDS[spot.kind]}{spot.orientation ? ` · ${spot.orientation}` : ''} · {Math.round(spot.distance)} m</span>
-                  <span className={`spot-status status-${spot.legality.status}`}><StatusMark status={spot.legality.status} /> {STATUSES[spot.legality.status].label}</span>
-                </span>
-                <ChevronRight className="spot-arrow" size={18} aria-hidden="true" />
+export default function App() {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const api = useRef<Viewer | null>(null)
+  const [parts, setParts] = useState<Viewer['parts']>([])
+  const [settings, set] = useState(initial)
+  const [query, search] = useState('')
+  const [topic, setTopic] = useState(0)
+  const [modal, dialog] = useState<DialogName | null>(null)
+  const [drawer, openDrawer] = useState(false)
+  const [full, expand] = useState(false)
+  const [view, setView] = useState<View>('Perspektywa')
+  const [failed, fail] = useState(false)
+  const { system, opened, spread, selected, isolated, xray } = settings
+  const active = parts.find((p) => p.name === selected)
+  const related = active && lessonFor(active)
+  const filtered = parts.filter((p) =>
+    query ? matchQuery(p.name + ' ' + p.system, query) : p.system === system,
+  )
+  function change(values: Partial<Settings>) {
+    set((current) => ({ ...current, ...values }))
+  }
+  function select(name: string | null) {
+    set((current) => ({
+      ...current,
+      selected: name,
+      isolated: false,
+      xray: false,
+      system: current.xray ? null : current.system,
+    }))
+    if (isolated || xray) setView('Perspektywa')
+    openDrawer(!!name)
+    if (name) expand(false)
+  }
+  const selectFromCanvas = useEffectEvent(select)
+  useEffect(() => {
+    try {
+      const current = viewer(canvas.current!, selectFromCanvas)
+      api.current = current
+      setParts(current.parts)
+      return () => current.dispose()
+    } catch (error) {
+      console.error(error)
+      fail(true)
+    }
+  }, [])
+  useEffect(() => api.current?.apply(settings), [settings])
+  function choose(next: System | null) {
+    set({ ...initial, system: next })
+    search('')
+    setView('Perspektywa')
+    openDrawer(false)
+    api.current?.fit('Perspektywa')
+  }
+  function toggle(names: string[]) {
+    const allOpen = names.every((n) => opened.includes(n))
+    change({
+      opened: allOpen ? opened.filter((n) => !names.includes(n)) : [...new Set([...opened, ...names])],
+    })
+  }
+  function slide(value: number) {
+    if (view === 'Kabina' || view === 'Komora silnika' || isolated || xray) setView('Perspektywa')
+    change({ isolated: false, xray: false, spread: value })
+  }
+  function angle(v: View) {
+    if (v === 'Kabina' || v === 'Komora silnika') {
+      const state = { ...initial, opened: v === 'Kabina' ? [] : ['Maska'] }
+      set(state)
+      api.current?.apply(state)
+      search('')
+      openDrawer(false)
+    }
+    api.current?.fit(v)
+    setView(v)
+  }
+  function browse(name: string) {
+    const p = parts.find((p) => p.name === name)
+    if (!p) return
+    set({ ...initial, system: p.system, selected: name, isolated: true })
+    search('')
+    setView('Perspektywa')
+    dialog(null)
+    openDrawer(true)
+  }
+  function navBack() {
+    if (active) {
+      change({ isolated: false, xray: false, selected: null })
+      if (isolated || xray) setView('Perspektywa')
+    } else if (query) search('')
+    else choose(null)
+  }
+  const sidebar = (
+    <aside className={drawer ? 'shown' : ''}>
+      <div className="catalog">
+        <div className="catalogHead">
+          {(active || system || query) && (
+            <button aria-label="Wstecz" onClick={navBack}>
+              <ArrowLeft />
+            </button>
+          )}
+          <h2>{active ? 'Szczegóły części' : query ? 'Wyniki' : system || 'Katalog części'}</h2>
+          {!active && <small>{query || system ? filtered.length : parts.length}</small>}
+          <button className="closeDrawer" aria-label="Zwiń katalog" onClick={() => openDrawer(false)}>
+            <X />
+          </button>
+        </div>
+        {!active && (
+          <label className="search">
+            <Search />
+            <input
+              placeholder="Szukaj części…"
+              aria-label="Szukaj części"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+            {query && (
+              <button aria-label="Wyczyść" onClick={() => search('')}>
+                <X />
               </button>
-            </li>)}
-          </ul>
-          {snapshot && !visible.length && <p className="panel-empty">{roadMode || catalog.spots.length ? 'Brak wyników dla tych ustawień.' : 'OSM nie zwrócił obiektów parkingowych w tym promieniu.'}</p>}
-          {selected && <SpotDetail spot={selected} close={close} />}
-        </aside>
-        <div className="map-legend" aria-label="Legenda statusów">
-          {Object.entries(STATUSES).map(([status, { label }]) => <span key={status} className={`status-${status}`}><StatusMark status={status as Status} />{label}</span>)}
+            )}
+          </label>
+        )}
+        <div className="items" key={selected || system || 'all'}>
+          {active ? (
+            <div className="details">
+              <span className="eyebrow">{active.system}</span>
+              <h2>{active.name}</h2>
+              <p>{active.description}</p>
+              <button
+                className="primary"
+                onClick={() => {
+                  change({ isolated: !isolated, xray: false })
+                  setView('Perspektywa')
+                  openDrawer(false)
+                }}
+              >
+                <Focus />
+                {isolated ? 'Pokaż w zespole' : 'Izoluj część'}
+              </button>
+              <button
+                className="secondary"
+                aria-pressed={xray}
+                onClick={() => {
+                  change({ xray: !xray, isolated: false, opened: [], spread: 0 })
+                  setView('Perspektywa')
+                  openDrawer(false)
+                }}
+              >
+                <Scan />
+                {xray ? 'Wyłącz prześwietlenie' : 'Położenie w aucie'}
+              </button>
+              {active.hinge && !isolated && !xray && (
+                <button className="secondary" onClick={() => toggle([active.name])}>
+                  {opened.includes(active.name) ? 'Zamknij' : 'Otwórz'} element
+                </button>
+              )}
+              {related !== undefined && (
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    setTopic(related)
+                    dialog('Jak to działa')
+                  }}
+                >
+                  <PlayCircle />
+                  Zasada działania
+                </button>
+              )}
+              <h4>Pewność odwzorowania</h4>
+              <p>{confidence(active)}</p>
+              <h4>Źródło</h4>
+              <a target="_blank" rel="noreferrer" href={chapter(active.source)}>
+                N16 · {sourceName(active.source)} <ArrowUpRight />
+              </a>
+              {active.system === 'Nadwozie' && (
+                <a target="_blank" rel="noreferrer" href={specs}>
+                  Zdjęcia nadwozia <ArrowUpRight />
+                </a>
+              )}
+            </div>
+          ) : system || query ? (
+            <>
+              {!filtered.length && <p>Brak części o takiej nazwie.</p>}
+              {filtered.map((p) => (
+                <button
+                  key={p.name}
+                  className="partRow"
+                  onClick={() => (query ? browse(p.name) : select(p.name))}
+                >
+                  <span>{p.name}</span>
+                  <ChevronRight />
+                </button>
+              ))}
+            </>
+          ) : (
+            <>
+              <button className="row chosen" onClick={() => choose(null)}>
+                <CarFront />
+                Cały samochód
+              </button>
+              {systems.map((s) => (
+                <button className="row" key={s} onClick={() => choose(s)}>
+                  <SymbolIcon name={s} />
+                  {s}
+                  <ChevronRight />
+                </button>
+              ))}
+            </>
+          )}
         </div>
       </div>
-    </section>
-
-    <section className="guidance" id="jak-czytac" aria-labelledby="guidance-title">
-      <div><span className="guidance-icon"><Info size={20} aria-hidden="true" /></span><h2 id="guidance-title">Zasady i źródła</h2></div>
-      <details>
-        <summary>Co obejmuje mapa?</summary>
-        <p>Odległości mierzymy w linii prostej do najbliższego fragmentu. Licznik obejmuje obiekty OSM i uzupełnienia z ortofotomapy. Przybliżoną geometrię opisujemy w szczegółach miejsca.</p>
-        <p>OSM opisuje infrastrukturę i może pomijać miejsca oraz aktualne zasady. Szczegóły obiektu pokazują źródło oceny i datę edycji. Dane o wolnych stanowiskach są niedostępne. Dane mapowe: <a href={OSM_COPYRIGHT}>OpenStreetMap, licencja ODbL</a>. Adres szkoły: <a href="https://zse.zary.pl/kontakt/">ZSE Żary</a>.</p>
-      </details>
-      <details>
-        <summary>Co sprawdzić przed postojem?</summary>
-        <p>Sprawdź znaki na wjeździe, oznakowanie miejsca i tabliczki z wyjątkami. B-35 oznacza zakaz postoju, a B-36 zakaz zatrzymywania się. W strefie zamieszkania wolno parkować tylko w miejscach wyznaczonych. W oznakowanej strefie ruchu stosuje się przepisy ruchu drogowego również na drodze wewnętrznej.</p>
-        <p>Art. 49 przewiduje wyjątek dla lewej krawędzi jezdni na obszarze zabudowanym na ulicy jednokierunkowej lub jezdni dwukierunkowej o małym ruchu. Nadal obowiązują pozostałe zakazy i wymagania dotyczące widoczności i swobodnego ruchu.</p>
-        <p>Przy postoju kołami jednego boku lub przedniej osi na drodze dla pieszych pojazd samochodowy musi mieć DMC do 2,5 t. Sprawdź brak zakazu i zostaw pieszym co najmniej 1,5 m swobodnego przejścia. Ustawienie przednią osią nie może tamować ruchu na jezdni. Dla całego samochodu osobowego art. 47 ust. 2 przewiduje postój przy krawędzi jezdni, z zachowaniem braku zakazu i swobodnego przejścia. Miejsce oznaczone dla posiadaczy karty parkingowej wymaga odpowiedniego uprawnienia. <a href="https://eli.gov.pl/eli/DU/1997/602/ogl">Prawo o ruchu drogowym, art. 8 i 46–49</a> · <a href="https://eli.gov.pl/eli/DU/2002/1393/ogl">Znaki i sygnały drogowe</a></p>
-      </details>
-      <details>
-        <summary>Gdzie sprawdzić miejskie opłaty?</summary>
-        <p>Urząd Miasta Żary publikuje wykaz ulic strefy płatnego parkowania i zasady opłat. Dla konkretnego stanowiska sprawdź oznakowanie oraz informacje na parkomacie. <a href={CITY_PARKING}>Komunikat Urzędu Miasta Żary</a></p>
-      </details>
-    </section>
-    <footer className="site-footer"><span>zegarek<span className="brand-dot">.</span>tech</span><a href={OSM_COPYRIGHT}>© OpenStreetMap contributors</a></footer>
-  </main>
+      <div className="explosion">
+        <div>
+          <Layers />
+          <strong>Rozłożenie</strong>
+          <output>{Math.round(spread * 100)}%</output>
+        </div>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          aria-label="Rozłożenie"
+          value={Math.round(spread * 100)}
+          onChange={(e) => slide(Number(e.target.value) / 100)}
+          style={{
+            background:
+              'linear-gradient(to right,var(--accent) ' + spread * 100 + '%,#dedfe2 ' + spread * 100 + '%)',
+          }}
+        />
+        <div>
+          <button onClick={() => slide(0)}>Złóż</button>
+          <button onClick={() => slide(1)}>Rozłóż</button>
+        </div>
+      </div>
+    </aside>
+  )
+  return (
+    <main
+      className={full ? 'full' : ''}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !modal) expand(false)
+      }}
+    >
+      <header className="toolbar">
+        <div className="brand">
+          <img src="./favicon.svg" alt="" />
+          zegarek<span>.tech</span>
+        </div>
+        <nav>
+          <button className="selected" onClick={() => choose(null)}>
+            <Box />
+            Model 3D
+          </button>
+          <button
+            onClick={() => {
+              setTopic(0)
+              dialog('Jak to działa')
+            }}
+          >
+            <PlayCircle />
+            Jak to działa
+          </button>
+        </nav>
+        <div className="links">
+          <button aria-label="Źródła i założenia" onClick={() => dialog('Źródła i założenia')}>
+            <BookOpen />
+            <span>Źródła</span>
+          </button>
+          <button aria-label="Sterowanie" title="Sterowanie" onClick={() => dialog('Sterowanie')}>
+            <CircleHelp />
+          </button>
+        </div>
+      </header>
+      <section className="work">
+        {sidebar}
+        <section
+          className={
+            'studio ' +
+            (view === 'Kabina' || view === 'Komora silnika' ? 'inside ' : '') +
+            (isolated || xray ? 'focus' : '')
+          }
+        >
+          <canvas
+            aria-label="Interaktywny model 3D Almery"
+            tabIndex={0}
+            ref={canvas}
+            onKeyDown={(e) => {
+              if (e.key === '+' || e.key === '=') api.current?.zoom(0.83)
+              if (e.key === '-') api.current?.zoom(1.2)
+              if (e.key.toLowerCase() === 'r') choose(null)
+              if (e.key.startsWith('Arrow')) {
+                e.preventDefault()
+                api.current?.rotate(e.key)
+              }
+            }}
+          />
+          {(!parts.length || failed) && (
+            <div className="loading">
+              {failed
+                ? 'Do wyświetlenia auta potrzebny jest WebGL 2. Włącz akcelerację sprzętową i odśwież stronę.'
+                : 'Przygotowuję model 3D…'}
+            </div>
+          )}
+          <div className="title">
+            <div>
+              <h1>{isolated || xray ? selected : system || 'Nissan Almera'}</h1>
+              {!isolated && !system && !xray && <span>N16</span>}
+            </div>
+            <p>
+              {system || isolated ? 'Nissan Almera N16' : '2002'}
+              <i />
+              2.2 Di
+              <i />
+              110 KM
+              <i />5 drzwi
+            </p>
+          </div>
+          <label className="camera">
+            <Box />
+            <span>{view}</span>
+            <ChevronDown />
+            <select aria-label="Widok kamery" value={view} onChange={(e) => angle(e.target.value as View)}>
+              {Object.keys(views).map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+          <div className="rail">
+            <div>
+              <button title="Przybliż" aria-label="Przybliż" onClick={() => api.current?.zoom(0.81)}>
+                <Plus />
+              </button>
+              <button title="Oddal" aria-label="Oddal" onClick={() => api.current?.zoom(1.22)}>
+                <Minus />
+              </button>
+            </div>
+            <div>
+              <button title="Przywróć widok" aria-label="Przywróć widok" onClick={() => choose(null)}>
+                <RotateCcw />
+              </button>
+              <button
+                title="Powiększ widok"
+                aria-label="Powiększ widok"
+                aria-pressed={full}
+                onClick={() => expand(!full)}
+              >
+                {full ? <Scan /> : <Maximize />}
+              </button>
+            </div>
+          </div>
+          <div className="bottom">
+            <div className="openers">
+              {(!system || system === 'Nadwozie') &&
+              !isolated &&
+              !xray &&
+              view !== 'Kabina' &&
+              view !== 'Komora silnika' ? (
+                joints.map((joint) => {
+                  const names = parts.filter((p) => p.hinge?.joint === joint).map((p) => p.name)
+                  return (
+                    <button
+                      key={joint}
+                      aria-pressed={!!names.length && names.every((n) => opened.includes(n))}
+                      onClick={() => toggle(names)}
+                    >
+                      <SymbolIcon name={joint} />
+                      {joint}
+                    </button>
+                  )
+                })
+              ) : (
+                <button onClick={() => choose(null)}>
+                  <ArrowLeft />
+                  Cały samochód
+                </button>
+              )}
+            </div>
+            <div className="hints">
+              <span>
+                <Move3d />
+                Przeciągnij, aby obrócić
+              </span>
+              <i />
+              <span>
+                <Mouse />
+                Przewiń, aby przybliżyć
+              </span>
+            </div>
+          </div>
+        </section>
+        <button className="openDrawer" onClick={() => openDrawer(true)}>
+          <Menu />
+          {active ? 'Szczegóły części' : system || 'Katalog części'}
+          <ChevronRight />
+        </button>
+      </section>
+      {modal && <Dialog topic={topic} name={modal} close={() => dialog(null)} show={browse} />}
+    </main>
+  )
 }
-
-export default App

@@ -1,0 +1,145 @@
+// oxlint-disable-next-line no-unused-expressions -- Playwright CLI evaluates this file as a function.
+async (page) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  function check(condition, message) {
+    if (!condition) throw new Error(message)
+  }
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const click = (name) => button(name).click()
+  const canvas = page.locator('.studio canvas')
+  const slider = page.getByRole('slider')
+  const catalog = page.locator('.catalogHead small')
+  const parts = page.locator('.partRow')
+  const search = page.getByRole('textbox', { name: 'Szukaj części' })
+  const pressed = async (locator) => (await locator.getAttribute('aria-pressed')) === 'true'
+  const spread = async () => {
+    for (const [key, value] of [
+      ['End', '100'],
+      ['Home', '0'],
+    ]) {
+      await slider.press(key)
+      check((await slider.inputValue()) === value, 'Suwak ' + key)
+    }
+  }
+  await page.setViewportSize({ width: 1366, height: 800 })
+  await page.reload()
+  await page.locator('.loading').waitFor({ state: 'hidden' })
+  await catalog.waitFor()
+  const total = Number(await catalog.innerText())
+  check(total >= 101, 'Niepełny katalog')
+  const rect = await canvas.boundingBox()
+  const x = rect.x + rect.width / 2,
+    y = rect.y + rect.height / 2
+  await page.mouse.click(x, y)
+  const detail = page.locator('.details h2')
+  await detail.waitFor()
+  const picked = await detail.innerText()
+  await click('Wstecz')
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 95, y + 30, { steps: 5 })
+  await page.mouse.up()
+  await page.mouse.wheel(0, -153)
+  check(!(await detail.isVisible()), 'Obrót wybiera część')
+  await click('Przywróć widok')
+  for (const name of ['Maska', 'Drzwi', 'Bagażnik']) {
+    await click(name)
+    check(await pressed(button(name)), name)
+    await click(name)
+    check(!(await pressed(button(name))), name)
+  }
+  await spread()
+  const rows = page.locator('.row')
+  const groups = (await rows.allInnerTexts()).slice(1)
+  check(groups.length === 7, 'Brakuje układów')
+  let count = 0
+  for (const name of groups) {
+    await click(name)
+    await parts.first().waitFor()
+    count += await parts.count()
+    await spread()
+    await parts.first().click()
+    await detail.waitFor()
+    check(await page.locator('.details a').first().getAttribute('href'), 'Brak źródła')
+    await click('Wstecz')
+    await click('Wstecz')
+  }
+  check(count === total, 'Nie wszystkie części są dostępne w katalogu')
+  await search.fill('nieznany-element')
+  check((await parts.count()) === 0, 'Pusta lista')
+  await search.fill('turbosprezarka')
+  await parts.first().click()
+  check((await detail.innerText()) === 'Turbosprężarka', 'Wyszukiwanie')
+  await click('Zasada działania')
+  check(await pressed(page.locator('.topics button').nth(1)), 'Lekcja wybranej części')
+  await page.keyboard.press('Escape')
+  await click('Pokaż w zespole')
+  await click('Izoluj część')
+  await click('Położenie w aucie')
+  await click('Wyłącz prześwietlenie')
+  await click('Przywróć widok')
+  const camera = page.getByRole('combobox')
+  const views = await camera.locator('option').allInnerTexts()
+  for (const view of views) {
+    await camera.selectOption({ label: view })
+    check((await camera.inputValue()) === view, view)
+  }
+  await click('Przywróć widok')
+  await click('Powiększ widok')
+  await page.keyboard.press('Escape')
+  await catalog.waitFor()
+  for (const name of ['Sterowanie', 'Źródła i założenia']) {
+    await click(name)
+    await page.getByRole('dialog', { name }).waitFor()
+    await page.keyboard.press('Escape')
+  }
+  const lessons = ['Diesel', 'Turbo', 'Napęd', 'Chłodzenie', 'Hamulce']
+  for (const name of lessons) {
+    await click('Jak to działa')
+    await page.locator('.topics button').filter({ hasText: name }).click()
+    const stages = page.locator('.stages button')
+    await click('Odtwórz')
+    if (name === 'Diesel')
+      await page
+        .locator('.stages button[aria-pressed="true"]')
+        .filter({ hasText: '2' })
+        .waitFor({ timeout: 8000 })
+    await click('Pauza')
+    if (name === 'Napęd') {
+      const speed = page.locator('.gearbox p')
+      check((await speed.innerText()).includes('154'), 'Obroty na pierwszym biegu')
+      await page.locator('.gearbox button').last().click()
+      check((await speed.innerText()).includes('816'), 'Obroty na piątym biegu')
+    }
+    await stages.last().click()
+    check(await pressed(stages.last()), name)
+    await click('Zobacz w 3D')
+    await button('Pokaż w zespole').waitFor()
+    await click('Przywróć widok')
+  }
+  for (const [width, height] of [
+    [390, 844],
+    [320, 640],
+    [844, 390],
+    [568, 320],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.locator('.openDrawer').click()
+    await search.fill('tlok 1')
+    await parts.first().click()
+    await detail.waitFor()
+    await click('Pokaż w zespole')
+    await click('Przywróć widok')
+    if (height > 540) await spread()
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Szerokość ' + width)
+    const drawer = await page.locator('.openDrawer').boundingBox()
+    const panel = await page.locator('.openers').boundingBox()
+    check(
+      drawer.y >= panel.y + panel.height || drawer.x + drawer.width <= panel.x,
+      'Nachodzące kontrolki ' + width,
+    )
+  }
+  check(!errors.length, errors.join(', '))
+  return { total, picked, groups, views, lessons }
+}

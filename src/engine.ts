@@ -1,0 +1,656 @@
+import { sides, type Builder } from './model.ts'
+
+export function engine(b: Builder) {
+  const { part, box, oval, cylinder, ring, pipe, black, trim, steel, alloy, chrome, gold, red, pale, amber } =
+    b
+  part(
+    'Silnik',
+    'Blok silnika',
+    'Mieści cztery cylindry w jednym rzędzie i podpiera wał korbowy. W tej wersji zespół jest ustawiony poprzecznie.',
+    'em',
+    [0, 0, -0.08],
+  )
+  for (const s of sides) box(steel, [-1.31 + s * 0.094, 0.488, -0.12], [0.054, 0.259, 0.491])
+  for (const z of [-0.36, -0.24, -0.12, 0, 0.12]) box(steel, [-1.31, 0.488, z], [0.18, 0.258, 0.019])
+  for (const s of sides)
+    for (let i = 0; i < 7; i++) {
+      box(steel, [-1.31 + s * 0.119, 0.487, -0.328 + i * 0.07], [0.021, 0.239, 0.014], 0.003)
+      cylinder(alloy, [-1.31 + s * 0.125, 0.573, -0.328 + i * 0.07], 0.011, 0.023, 'x', 6)
+    }
+  for (let i = 0; i < 4; i++) ring(chrome, [-1.31, 0.617, -0.3 + i * 0.12], 0.05, 0.011, 'y')
+  for (let i = 0; i < 4; i++) {
+    const z = -0.3 + i * 0.12
+    part(
+      'Silnik',
+      'Tłok i korbowód ' + (i + 1),
+      'Tłok spręża powietrze. Po zapłonie naciska na korbowód, który przekazuje siłę na wał.',
+      'em',
+      [-0.27, 0.23, (i - 1.5) * 0.064],
+    )
+    const h = i === 0 || i === 3 ? 0.58 : 0.486
+    cylinder(alloy, [-1.31, h, z], 0.043, 0.067)
+    for (const dy of [0.005, 0.014, 0.023]) ring(trim, [-1.31, h + dy, z], 0.042, 0.0015, 'y')
+    cylinder(trim, [-1.31, h + 0.033, z], 0.024, 0.002)
+    cylinder(steel, [-1.31, h - 0.014, z], 0.009, 0.085, 'z')
+    box(steel, [-1.31, h - 0.096, z], [0.023, 0.136, 0.021])
+    ring(alloy, [-1.31, h - 0.166, z], 0.024, 0.007)
+  }
+  part(
+    'Silnik',
+    'Wał korbowy',
+    'Zamienia ruch tłoków na obrót przekazywany przez koło zamachowe do sprzęgła.',
+    'em',
+    [-0.25, -0.32, -0.12],
+  )
+  cylinder(chrome, [-1.31, 0.367, -0.12], 0.024, 0.57, 'z')
+  for (let i = 0; i < 4; i++) {
+    const z = -0.3 + i * 0.12,
+      offset = i === 0 || i === 3 ? 0.047 : -0.047
+    for (const s of sides) oval(steel, [-1.31, 0.367 + offset / 2, z + s * 0.026], [0.041, 0.066, 0.014])
+    cylinder(chrome, [-1.31, 0.367 + offset, z], 0.019, 0.05, 'z')
+  }
+  part(
+    'Silnik',
+    'Miska olejowa',
+    'Zbiera olej spływający z silnika. Pompa ponownie kieruje go do punktów smarowania.',
+    'em',
+    [0, -0.51, 0],
+  )
+  box(black, [-1.31, 0.295, -0.12], [0.287, 0.119, 0.497], 0.042)
+  box(steel, [-1.31, 0.35, -0.12], [0.303, 0.017, 0.508])
+  cylinder(gold, [-1.31, 0.236, -0.14], 0.016, 0.014, 'y', 6)
+  part(
+    'Silnik',
+    'Filtr oleju',
+    'Wkład wyłapuje cząstki zanieczyszczeń z oleju, zanim trafi on do smarowanych części.',
+    'lc#page=32',
+    [0.285, -0.288, -0.39],
+  )
+  box(steel, [-1.159, 0.405, -0.239], [0.136, 0.068, 0.106], 0.012)
+  cylinder(black, [-1.116, 0.332, -0.239], 0.045, 0.108)
+  ring(steel, [-1.116, 0.381, -0.239], 0.046, 0.004, 'y')
+  cylinder(steel, [-1.116, 0.274, -0.239], 0.015, 0.014, 'y', 6)
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6
+    cylinder(trim, [-1.116 + 0.044 * Math.sin(a), 0.324, -0.239 + 0.044 * Math.cos(a)], 0.003, 0.067)
+  }
+  part(
+    'Silnik',
+    'Głowica cylindrów',
+    'Zamyka cylindry od góry. Kanały i zawory sterują wymianą powietrza i spalin.',
+    'em',
+    [0, 0.47, -0.08],
+  )
+  box(alloy, [-1.31, 0.665, -0.118], [0.286, 0.094, 0.515], 0.019)
+  for (let i = 0; i < 4; i++) {
+    const z = -0.3 + i * 0.12
+    for (const s of sides) {
+      cylinder(steel, [-1.31 + s * 0.086, 0.712, z], 0.013, 0.018, 'y', 6)
+      cylinder(black, [-1.31 + s * 0.145, 0.668, z], 0.035, 0.037, 'x')
+    }
+  }
+  for (const s of sides) {
+    const intake = s > 0
+    const x = -1.31 + s * 0.057
+    part(
+      'Silnik',
+      intake ? 'Wałek rozrządu · dolot' : 'Wałek rozrządu · wydech',
+      intake
+        ? 'Krzywki otwierają zawory dolotowe, przez które do cylindrów trafia powietrze.'
+        : 'Krzywki otwierają zawory wydechowe, umożliwiając usunięcie spalin z cylindrów.',
+      'em#page=118',
+      [s * 0.219, 0.68, -0.122],
+    )
+    cylinder(chrome, [x, 0.712, -0.13], 0.013, 0.548, 'z')
+    for (let i = 0; i < 4; i++)
+      for (const dz of [-0.022, 0.022]) {
+        const z = -0.3 + 0.12 * i + dz
+        oval(steel, [x, 0.712, z], [0.017, 0.026, 0.008], [0, 0, i * 1.57])
+        cylinder(chrome, [x, 0.67, z], 0.005, 0.074)
+        cylinder(steel, [x, 0.63, z], 0.016, 0.005)
+        ring(gold, [x, 0.687, z], 0.011, 0.003, 'y')
+      }
+  }
+  part(
+    'Silnik',
+    'Łańcuchy rozrządu',
+    'Dwa łańcuchy synchronizują wał korbowy z pompą wtryskową i wałkami rozrządu. Przebieg pokazano w uproszczeniu.',
+    'em#page=98',
+    [-0.07, 0.088, -0.59],
+  )
+  for (const [x, y, r] of [
+    [-1.367, 0.712, 0.047],
+    [-1.253, 0.712, 0.047],
+    [-1.11, 0.561, 0.069],
+    [-1.31, 0.367, 0.043],
+  ]) {
+    cylinder(steel, [x, y, -0.402], r, 0.021, 'z')
+    ring(alloy, [x, y, -0.414], r - 0.006, 0.005)
+    cylinder(gold, [x, y, -0.42], 0.015, 0.02, 'z', 6)
+    for (let j = 0; j < 12; j++) {
+      const a = (j * Math.PI) / 6
+      cylinder(trim, [x + r * 0.65 * Math.cos(a), y + r * 0.65 * Math.sin(a), -0.415], 0.006, 0.009, 'z')
+    }
+  }
+  pipe(
+    trim,
+    0.008,
+    [
+      [-1.413, 0.712, -0.414],
+      [-1.382, 0.757, -0.414],
+      [-1.247, 0.758, -0.414],
+      [-1.057, 0.608, -0.414],
+      [-1.058, 0.518, -0.414],
+      [-1.143, 0.503, -0.414],
+      [-1.394, 0.67, -0.414],
+      [-1.413, 0.712, -0.414],
+    ],
+    50,
+  )
+  pipe(
+    steel,
+    0.009,
+    [
+      [-1.346, 0.388, -0.395],
+      [-1.337, 0.334, -0.395],
+      [-1.274, 0.339, -0.395],
+      [-1.05, 0.516, -0.395],
+      [-1.066, 0.612, -0.395],
+      [-1.157, 0.622, -0.395],
+      [-1.346, 0.388, -0.395],
+    ],
+    50,
+  )
+  part(
+    'Silnik',
+    'Pokrywa zaworów',
+    'Uszczelnia górę głowicy i ogranicza rozprysk oleju.',
+    'em',
+    [0.03, 0.96, -0.13],
+  )
+  box(trim, [-1.31, 0.748, -0.118], [0.288, 0.081, 0.529], 0.036)
+  for (const s of sides) box(black, [-1.31 + 0.077 * s, 0.78, -0.118], [0.069, 0.05, 0.49], 0.018)
+  for (let i = 0; i < 9; i++) box(trim, [-1.403 + 0.023 * i, 0.804, -0.126], [0.012, 0.013, 0.446])
+  cylinder(black, [-1.298, 0.812, -0.287], 0.032, 0.021)
+  box(steel, [-1.298, 0.825, -0.287], [0.011, 0.004, 0.046])
+  part(
+    'Silnik',
+    'Bagnet oleju',
+    'Pozwala sprawdzić poziom oleju w misce silnika.',
+    'lc',
+    [-0.41, 0.289, -0.466],
+  )
+  pipe(alloy, 0.003, [
+    [-1.366, 0.285, -0.247],
+    [-1.445, 0.383, -0.344],
+    [-1.465, 0.714, -0.342],
+  ])
+  ring(amber, [-1.465, 0.73, -0.342], 0.019, 0.005, 'x')
+  part(
+    'Silnik',
+    'Wtryskiwacze i przewody',
+    'Rozpylają paliwo w komorach spalania. Gorące, sprężone powietrze powoduje samozapłon.',
+    'em',
+    [0.32, 0.56, 0.11],
+  )
+  for (let i = 0; i < 4; i++) {
+    const z = -0.3 + i * 0.12
+    cylinder(gold, [-1.224, 0.718, z], 0.015, 0.117)
+    pipe(alloy, 0.006, [
+      [-1.224, 0.77, z],
+      [-1.17, 0.791, z],
+      [-1.092, 0.682, z],
+      [-1.108, 0.571, -0.15 + 0.022 * i],
+    ])
+  }
+  part(
+    'Paliwo i wydech',
+    'Pompa wtryskowa',
+    'Wytwarza ciśnienie i rozdziela dawki paliwa do wtryskiwaczy poszczególnych cylindrów.',
+    'ec#page=500',
+    [0.153, 0.23, -0.33],
+  )
+  cylinder(steel, [-1.105, 0.561, -0.247], 0.062, 0.288, 'z')
+  box(trim, [-1.105, 0.618, -0.229], [0.13, 0.052, 0.186])
+  for (let i = 0; i < 4; i++) cylinder(gold, [-1.111, 0.561, -0.152 + 0.021 * i], 0.013, 0.047, 'x')
+  part(
+    'Silnik',
+    'Kolektor dolotowy',
+    'Rozdziela powietrze pomiędzy cztery kanały dolotowe w głowicy.',
+    'em',
+    [0.395, 0.426, -0.291],
+  )
+  for (let i = 0; i < 4; i++) {
+    const z = -0.3 + 0.12 * i
+    pipe(alloy, 0.021, [
+      [-1.18, 0.67, z],
+      [-1.115, 0.672, z],
+      [-1.059, 0.74, z],
+    ])
+  }
+  cylinder(alloy, [-1.061, 0.74, -0.124], 0.046, 0.506, 'z')
+  pipe(trim, 0.035, [
+    [-1.061, 0.74, 0.116],
+    [-1.172, 0.784, 0.219],
+    [-1.516, 0.765, 0.178],
+    [-1.547, 0.65, -0.045],
+  ])
+  part(
+    'Silnik',
+    'Pompa cieczy chłodzącej',
+    'Wymusza obieg płynu, który odbiera ciepło z głowicy i bloku.',
+    'lc#page=39',
+    [-0.051, -0.23, -0.713],
+  )
+  cylinder(alloy, [-1.308, 0.519, -0.43], 0.052, 0.065, 'z')
+  cylinder(black, [-1.308, 0.519, -0.48], 0.062, 0.031, 'z')
+  ring(steel, [-1.308, 0.519, -0.497], 0.051, 0.004)
+  for (let j = 0; j < 3; j++)
+    cylinder(
+      chrome,
+      [-1.308 + 0.028 * Math.cos(j * 2.094), 0.519 + 0.028 * Math.sin(j * 2.094), -0.499],
+      0.007,
+      0.012,
+      'z',
+      6,
+    )
+  part(
+    'Silnik',
+    'Alternator',
+    'Zamienia ruch wału na energię elektryczną. Podczas pracy silnika zasila urządzenia i ładuje akumulator.',
+    'em#page=84',
+    [-0.504, -0.14, -0.592],
+  )
+  cylinder(steel, [-1.522, 0.45, -0.387], 0.069, 0.128, 'z')
+  for (const z of [-0.336, -0.43]) cylinder(alloy, [-1.522, 0.45, z], 0.071, 0.029, 'z')
+  for (let i = 0; i < 18; i++) {
+    const a = (i * Math.PI) / 9
+    const x = -1.522 + Math.sin(a) * 0.068,
+      y = 0.45 + Math.cos(a) * 0.068
+    box(trim, [x, y, -0.378], [0.014, 0.005, 0.054], 0.002, [0, 0, -a])
+    cylinder(steel, [-1.522 + Math.sin(a) * 0.054, 0.45 + Math.cos(a) * 0.054, -0.447], 0.005, 0.014, 'z')
+  }
+  cylinder(black, [-1.522, 0.45, -0.468], 0.034, 0.044, 'z')
+  cylinder(chrome, [-1.522, 0.45, -0.493], 0.014, 0.017, 'z', 6)
+  part(
+    'Silnik',
+    'Pasek alternatora i pompy cieczy',
+    'Pasek przenosi obrót z koła pasowego wału na alternator i pompę cieczy. Przebieg jest schematyczny.',
+    'em#page=84',
+    [-0.2, 0.131, -0.886],
+  )
+  cylinder(trim, [-1.31, 0.367, -0.47], 0.061, 0.042, 'z')
+  ring(alloy, [-1.31, 0.367, -0.491], 0.043, 0.003)
+  cylinder(steel, [-1.31, 0.367, -0.495], 0.014, 0.014, 'z', 6)
+  for (const z of [-0.485, -0.479, -0.473, -0.467]) {
+    pipe(
+      black,
+      0.004,
+      [
+        [-1.552, 0.466, z],
+        [-1.54, 0.48, z],
+        [-1.33, 0.58, z],
+        [-1.292, 0.58, z],
+        [-1.248, 0.536, z],
+        [-1.247, 0.362, z],
+        [-1.28, 0.311, z],
+        [-1.332, 0.306, z],
+        [-1.546, 0.422, z],
+        [-1.558, 0.45, z],
+        [-1.552, 0.466, z],
+      ],
+      55,
+    )
+  }
+  part(
+    'Silnik',
+    'Turbosprężarka',
+    'Spaliny obracają turbinę. Połączony z nią wirnik sprężarki tłoczy więcej powietrza do silnika.',
+    'em#page=111',
+    [-0.58, 0.33, -0.38],
+  )
+  for (const s of sides) {
+    const material = s > 0 ? alloy : steel
+    const z = -0.12 + s * 0.062
+    b.grid(material, 52, 16, (u, v) => {
+      const a = u * Math.PI * 2 + 0.72,
+        angle = v * Math.PI * 2
+      const section = 0.018 + 0.017 * u
+      const radius = 0.058 + 0.011 * u + section * Math.cos(angle)
+      return [-1.578 + radius * Math.cos(a), 0.578 + radius * Math.sin(a), z + section * Math.sin(angle)]
+    })
+    pipe(material, 0.031, [
+      [-1.527, 0.624, z],
+      [-1.551, 0.648, z],
+      [-1.579, 0.677, z],
+    ])
+    box(material, [-1.577, 0.678, z], [0.086, 0.014, 0.078])
+    cylinder(trim, [-1.577, 0.686, z], 0.024, 0.004)
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3
+      cylinder(
+        chrome,
+        [-1.578 + 0.054 * Math.sin(a), 0.578 + 0.054 * Math.cos(a), z + 0.033 * s],
+        0.006,
+        0.012,
+        'z',
+        6,
+      )
+    }
+    cylinder(steel, [-1.578, 0.578, -0.12 + s * 0.063], 0.048, 0.059, 'z')
+    cylinder(chrome, [-1.578, 0.578, -0.12 + s * 0.1], 0.042, 0.029, 'z')
+    cylinder(black, [-1.578, 0.578, -0.12 + s * 0.119], 0.032, 0.012, 'z')
+    for (let i = 0; i < 11; i++)
+      b.grid(alloy, 6, 3, (u, v) => {
+        const angle = (i * Math.PI * 2) / 11 + u * 0.623 + v * 0.097
+        const radius = 0.007 + u * 0.025
+        return [
+          -1.578 + Math.sin(angle) * radius,
+          0.578 + Math.cos(angle) * radius,
+          z + s * (0.063 + 0.007 * v),
+        ]
+      })
+    cylinder(gold, [-1.578, 0.578, z + s * 0.068], 0.008, 0.018, 'z', 6)
+  }
+  cylinder(steel, [-1.675, 0.579, -0.126], 0.026, 0.117, 'z')
+  ring(alloy, [-1.675, 0.579, -0.117], 0.027, 0.003)
+  pipe(chrome, 0.005, [
+    [-1.675, 0.578, -0.17],
+    [-1.675, 0.649, -0.184],
+    [-1.581, 0.673, -0.184],
+  ])
+  cylinder(trim, [-1.578, 0.578, -0.12], 0.037, 0.117, 'z')
+  part(
+    'Silnik',
+    'Kolektor wydechowy',
+    'Zbiera spaliny z cylindrów i kieruje je do turbiny.',
+    'em',
+    [-0.48, 0.06, -0.2],
+  )
+  for (let i = 0; i < 4; i++)
+    pipe(steel, 0.023, [
+      [-1.432, 0.66, -0.3 + 0.12 * i],
+      [-1.495, 0.673, -0.3 + 0.12 * i],
+      [-1.55, 0.648, -0.18],
+    ])
+  part(
+    'Silnik',
+    'Filtr i przewód powietrza',
+    'Zatrzymuje pył na drodze powietrza do sprężarki.',
+    'em',
+    [-0.29, 0.34, 0.69],
+  )
+  box(black, [-1.33, 0.691, 0.413], [0.264, 0.173, 0.196], 0.025)
+  for (let i = 0; i < 7; i++) box(trim, [-1.434 + 0.035 * i, 0.781, 0.413], [0.017, 0.015, 0.166])
+  pipe(trim, 0.039, [
+    [-1.43, 0.731, 0.413],
+    [-1.568, 0.735, 0.32],
+    [-1.6, 0.689, 0.077],
+    [-1.578, 0.578, 0.015],
+  ])
+  for (let i = 0; i < 9; i++)
+    ring(black, [-1.599 + i * 0.003, 0.696 + 0.003 * i, 0.113 + i * 0.02], 0.041, 0.006)
+  part(
+    'Silnik',
+    'Chłodnica cieczy',
+    'Oddaje ciepło z płynu do powietrza przepływającego przez cienkie kanały i żebra.',
+    'lc',
+    [-0.77, 0.12, 0],
+  )
+  box(trim, [-1.81, 0.499, 0], [0.067, 0.452, 1.015], 0.02)
+  for (let j = 0; j < 39; j++) box(steel, [-1.81, 0.31 + j * 0.01, 0], [0.078, 0.003, 0.918], 0)
+  pipe(b.rubber, 0.023, [
+    [-1.81, 0.713, -0.412],
+    [-1.706, 0.761, -0.371],
+    [-1.425, 0.693, -0.325],
+  ])
+  pipe(b.rubber, 0.023, [
+    [-1.81, 0.291, 0.39],
+    [-1.669, 0.241, 0.414],
+    [-1.52, 0.203, 0.278],
+    [-1.272, 0.411, 0.13],
+  ])
+  part(
+    'Silnik',
+    'Wentylatory chłodnicy',
+    'Sterownik silnika uruchamia wentylatory, aby wymusić przepływ powietrza przez chłodnicę.',
+    'lc#page=42',
+    [-0.577, -0.283, 0.192],
+  )
+  for (const s of sides) {
+    ring(black, [-1.755, 0.49, s * 0.225], 0.171, 0.016, 'x')
+    cylinder(black, [-1.755, 0.49, s * 0.225], 0.047, 0.062, 'x')
+    for (let i = 0; i < 7; i++)
+      b.grid(trim, 10, 5, (u, v) => {
+        const a = (i * Math.PI * 2) / 7 + 0.3 * u + 0.51 * v,
+          r = 0.043 + 0.115 * u
+        return [-1.755 + 0.022 * (v - 0.5), 0.49 + r * Math.cos(a), s * 0.225 + r * Math.sin(a)]
+      })
+  }
+  part(
+    'Silnik',
+    'Termostat',
+    'Reguluje przepływ cieczy do chłodnicy zależnie od temperatury silnika.',
+    'lc#page=40',
+    [-0.191, 0.12, -0.648],
+  )
+  cylinder(steel, [-1.42, 0.636, -0.331], 0.032, 0.077)
+  ring(alloy, [-1.42, 0.657, -0.331], 0.035, 0.007, 'y')
+  pipe(trim, 0.022, [
+    [-1.42, 0.671, -0.331],
+    [-1.429, 0.693, -0.329],
+    [-1.527, 0.723, -0.341],
+  ])
+  part(
+    'Silnik',
+    'Akumulator',
+    'Dostarcza energię elektryczną do rozruchu i zasila odbiorniki przy wyłączonym silniku.',
+    'ec',
+    [-0.49, 0.05, 0.69],
+  )
+  box(black, [-1.607, 0.616, 0.521], [0.194, 0.211, 0.28], 0.014)
+  box(red, [-1.607, 0.721, 0.521], [0.206, 0.026, 0.29])
+  for (const s of sides) cylinder(s > 0 ? red : alloy, [-1.569, 0.746, 0.521 + s * 0.105], 0.019, 0.034)
+  box(steel, [-1.607, 0.739, 0.522], [0.216, 0.017, 0.024])
+  box(black, [-1.605, 0.741, 0.461], [0.125, 0.005, 0.056])
+  pipe(black, 0.009, [
+    [-1.569, 0.758, 0.416],
+    [-1.55, 0.744, 0.377],
+    [-1.499, 0.638, 0.415],
+    [-1.44, 0.576, 0.478],
+  ])
+  pipe(red, 0.009, [
+    [-1.57, 0.758, 0.626],
+    [-1.479, 0.739, 0.666],
+    [-1.32, 0.642, 0.65],
+  ])
+  part(
+    'Silnik',
+    'Wiązka komory silnika',
+    'Łączy czujniki, sterownik i osprzęt elektryczny. Pokazano wybrane odgałęzienia.',
+    'ec#page=499',
+    [0.21, 0.34, 0.471],
+  )
+  for (let i = 0; i < 3; i++)
+    pipe(black, 0.012, [
+      [-1.525, 0.676, 0.655],
+      [-1.38, 0.702, 0.7],
+      [-0.946, 0.763, 0.668],
+      [-0.862, 0.769 + i * 0.02, 0.395],
+      [-0.851, 0.73 + i * 0.02, -0.358],
+      [-1.062, 0.567, -0.38],
+    ])
+  box(trim, [-0.951, 0.668, 0.602], [0.178, 0.092, 0.166], 0.018)
+  for (let i = 0; i < 3; i++) box(black, [-0.986 + i * 0.041, 0.716, 0.602], [0.01, 0.012, 0.138])
+  part(
+    'Silnik',
+    'Zbiornik wyrównawczy',
+    'Przyjmuje nadmiar płynu, gdy ciecz zwiększa objętość pod wpływem ciepła.',
+    'lc',
+    [-0.27, 0.27, -0.78],
+  )
+  box(pale, [-1.594, 0.661, -0.548], [0.214, 0.139, 0.129], 0.046)
+  cylinder(black, [-1.59, 0.738, -0.548], 0.034, 0.03)
+  part(
+    'Napęd',
+    'Sprzęgło i koło zamachowe',
+    'Sprzęgło łączy wał silnika ze skrzynią. Rozłącza je podczas zmiany przełożenia.',
+    'cl',
+    [0, 0.31, 0.277],
+  )
+  for (let i = 0; i < 3; i++)
+    cylinder([steel, trim, alloy][i], [-1.31, 0.371, 0.156 + i * 0.022], 0.117 - i * 0.008, 0.019, 'z')
+  ring(chrome, [-1.31, 0.371, 0.198], 0.083, 0.01)
+  for (let i = 0; i < 20; i++) {
+    const angle = (i * Math.PI) / 10
+    box(
+      steel,
+      [-1.31 + 0.048 * Math.sin(angle), 0.371 + 0.048 * Math.cos(angle), 0.212],
+      [0.009, 0.055, 0.006],
+      0.002,
+      [0, 0, -angle],
+    )
+  }
+  cylinder(black, [-1.31, 0.371, 0.213], 0.021, 0.009, 'z')
+  for (let i = 0; i < 9; i++) {
+    const angle = (i * 2 * Math.PI) / 9
+    cylinder(
+      steel,
+      [-1.31 + 0.093 * Math.sin(angle), 0.371 + 0.093 * Math.cos(angle), 0.212],
+      0.006,
+      0.011,
+      'z',
+      6,
+    )
+  }
+  part(
+    'Napęd',
+    'Skrzynia biegów',
+    'Ręczna skrzynia o pięciu biegach do przodu zmienia stosunek prędkości i momentu. Instrukcja dla europejskiego YD22DDT wskazuje RS5F50A.',
+    'mt#page=131',
+    [-0.21, 0.04, 0.57],
+  )
+  cylinder(alloy, [-1.31, 0.391, 0.244], 0.143, 0.053, 'z')
+  box(steel, [-1.274, 0.388, 0.469], [0.256, 0.208, 0.082], 0.038)
+  for (let i = 0; i < 5; i++) ring(steel, [-1.31, 0.391, 0.224 + i * 0.009], 0.144, 0.003)
+  for (const s of sides) box(alloy, [-1.272, 0.391 + s * 0.092, 0.347], [0.221, 0.009, 0.189], 0.004)
+  part(
+    'Napęd',
+    'Wałki i koła zębate',
+    'Schemat pięciu par kół zębatych. Zmiana biegu wybiera drogę przekazywania momentu. Liczba zębów jest umowna.',
+    'mt',
+    [-0.27, 0.295, 0.88],
+  )
+  for (const s of sides) cylinder(steel, [-1.26 + s * 0.05, 0.391, 0.355], 0.017, 0.204, 'z')
+  for (let i = 0; i < 5; i++) {
+    const z = 0.287 + i * 0.032
+    for (const s of sides) {
+      const x = -1.26 + s * 0.05
+      const r = 0.045 + (2 - i) * s * 0.008
+      cylinder(i % 2 ? steel : alloy, [x, 0.391, z], r, 0.021, 'z')
+      ring(gold, [x, 0.391, z + 0.011], r * 0.72, 0.002)
+      const teeth = Math.round(r * 380)
+      for (let j = 0; j < teeth; j++) {
+        const angle = ((j + (s > 0 ? 0.5 : 0)) * Math.PI * 2) / teeth
+        box(
+          steel,
+          [x + (r + 0.003) * Math.sin(angle), 0.391 + (r + 0.003) * Math.cos(angle), z],
+          [0.008, 0.009, 0.019],
+          0,
+          [0, 0, -angle],
+        )
+      }
+    }
+  }
+  part(
+    'Napęd',
+    'Mechanizm różnicowy',
+    'Rozdziela napęd na przednie półosie. Pozwala kołom obracać się z różną prędkością na zakręcie.',
+    'mt',
+    [0.21, -0.35, 0.35],
+  )
+  oval(steel, [-1.213, 0.311, 0.22], [0.115, 0.107, 0.116])
+  ring(alloy, [-1.213, 0.311, 0.22], 0.11, 0.011)
+  cylinder(trim, [-1.213, 0.311, 0.22], 0.098, 0.124, 'z')
+  for (let i = 0; i < 12; i++) {
+    const angle = (i * Math.PI) / 6
+    cylinder(
+      alloy,
+      [-1.213 + 0.083 * Math.sin(angle), 0.311 + 0.083 * Math.cos(angle), 0.287],
+      0.008,
+      0.011,
+      'z',
+      6,
+    )
+  }
+  part(
+    'Paliwo i wydech',
+    'Katalizator',
+    'Gorące spaliny przepływają przez wkład, który przyspiesza reakcje ograniczające emisję zanieczyszczeń.',
+    'em#page=109',
+    [-0.605, -0.235, -0.34],
+  )
+  cylinder(steel, [-1.557, 0.412, -0.209], 0.072, 0.19)
+  for (const h of [0.31, 0.508]) ring(chrome, [-1.557, h, -0.209], 0.073, 0.007, 'y')
+  part(
+    'Paliwo i wydech',
+    'Rura wydechowa i tłumiki',
+    'Odprowadzają spaliny spod maski za samochód. Tłumiki ograniczają hałas przepływu.',
+    'fe#page=28',
+    [0.37, -0.63, -0.11],
+  )
+  pipe(
+    steel,
+    0.026,
+    [
+      [-1.58, 0.568, -0.223],
+      [-1.54, 0.221, -0.201],
+      [-0.83, 0.166, 0],
+      [0.51, 0.166, 0],
+      [1.005, 0.177, 0.29],
+      [1.324, 0.395, 0.32],
+      [1.677, 0.224, 0.36],
+      [2.12, 0.212, 0.38],
+    ],
+    70,
+  )
+  cylinder(alloy, [0.021, 0.17, 0], 0.065, 0.421, 'x')
+  box(steel, [1.768, 0.223, 0.365], [0.4, 0.155, 0.347], 0.065)
+  for (const s of sides) box(alloy, [1.768 + s * 0.144, 0.223, 0.365], [0.02, 0.16, 0.352])
+  ring(chrome, [0.184, 0.17, 0], 0.065, 0.005, 'x')
+  ring(chrome, [-0.144, 0.17, 0], 0.065, 0.005, 'x')
+  cylinder(chrome, [2.059, 0.212, 0.38], 0.038, 0.143, 'x')
+  cylinder(black, [2.134, 0.212, 0.38], 0.032, 0.006, 'x')
+  part(
+    'Paliwo i wydech',
+    'Zbiornik paliwa',
+    'Przechowuje olej napędowy. Zbiornik znajduje się pod tylną częścią kabiny.',
+    'fe',
+    [0.09, -0.46, -0.407],
+  )
+  box(trim, [0.808, 0.214, -0.075], [0.544, 0.144, 1.08], 0.064)
+  for (let i = 0; i < 6; i++) box(black, [0.808, 0.145, -0.452 + 0.145 * i], [0.409, 0.018, 0.023])
+  pipe(black, 0.027, [
+    [0.83, 0.21, -0.54],
+    [0.916, 0.302, -0.706],
+    [1.125, 0.714, -0.738],
+    [1.466, 0.785, -0.792],
+  ])
+  for (const s of sides) box(steel, [0.808, 0.143, -0.075 + s * 0.335], [0.52, 0.012, 0.048])
+  part(
+    'Paliwo i wydech',
+    'Przewody paliwowe',
+    'Doprowadzają paliwo ze zbiornika do silnika i prowadzą nadmiar z powrotem.',
+    'fe',
+    [0.14, -0.348, -0.49],
+  )
+  for (const z of [-0.254, -0.224])
+    pipe(steel, 0.006, [
+      [0.752, 0.224, z],
+      [0.608, 0.188, z],
+      [-0.65, 0.188, z],
+      [-0.881, 0.34, z],
+      [-0.976, 0.529, z],
+      [-1.105, 0.56, z],
+    ])
+}

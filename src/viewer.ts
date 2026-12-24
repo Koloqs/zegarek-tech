@@ -1,0 +1,357 @@
+import * as T from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { builder, type Part, type System } from './model.ts'
+import { bodywork } from './body.ts'
+import { chassis } from './chassis.ts'
+import { engine } from './engine.ts'
+import { cabin } from './cabin.ts'
+
+export const views = {
+  Perspektywa: [-7.6, 2.35, 6.85],
+  Przód: [-8, 0.55, 0],
+  Bok: [0, 0.58, 8],
+  Tył: [8, 0.57, 0],
+  'Z góry': [0, 8, 0.01],
+  Podwozie: [0, -8, 0.01],
+  Kabina: [3, 0.88, -0.2],
+  'Komora silnika': [-2.8, 4, 0.27],
+}
+export type View = keyof typeof views
+export type Settings = {
+  system: System | null
+  selected: string | null
+  isolated: boolean
+  xray: boolean
+  opened: string[]
+  spread: number
+}
+function environment() {
+  // Long softboxes reflected in the enamel and glass.
+  const data = new Float32Array(512 * 256 * 4)
+  for (let y = 0; y < 256; y++)
+    for (let x = 0; x < 512; x++) {
+      const t = y / 256,
+        u = x / 512
+      let l = t < 0.44 ? 0.31 : t < 0.53 ? 0.075 : t < 0.68 ? 0.48 : 0.93
+      if (t > 0.591 && t < 0.67 && u % 0.31 < 0.274) l = 3.12
+      if (t > 0.76 && t < 0.92 && u < 0.52) l = 1.38
+      if (t > 0.36 && t < 0.56 && u % 0.25 < 0.022) l = 1.6
+      data.set([l * 0.98, l, l * 1.04, 1], (y * 512 + x) * 4)
+    }
+  const map = new T.DataTexture(data, 512, 256, T.RGBAFormat, T.FloatType)
+  map.mapping = T.EquirectangularReflectionMapping
+  map.needsUpdate = true
+  return map
+}
+function contact() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 256
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#252127'
+  ctx.filter = 'blur(19px)'
+  ctx.globalAlpha = 0.46
+  ctx.fillRect(54, 63, 402, 137)
+  ctx.filter = 'blur(10px)'
+  ctx.globalAlpha = 0.55
+  ctx.fillRect(69, 78, 381, 107)
+  ctx.filter = 'blur(4px)'
+  ctx.globalAlpha = 0.95
+  for (const x of [136, 386]) for (const y of [56, 200]) ctx.fillRect(x - 19, y - 9, 38, 18)
+  const plane = new T.Mesh(
+    new T.PlaneGeometry(5.2, 2.6),
+    new T.MeshBasicMaterial({ map: new T.CanvasTexture(canvas), transparent: true, depthWrite: false }),
+  )
+  plane.rotation.x = -Math.PI / 2
+  plane.position.y = -0.018
+  return plane
+}
+
+export function viewer(canvas: HTMLCanvasElement, pick: (name: string | null) => void) {
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    alpha: true,
+    antialias: true,
+    powerPreference: 'high-performance',
+  })
+  const scene = new T.Scene()
+  const camera = new T.PerspectiveCamera(26, 1, 0.014, 80)
+  const control = new OrbitControls(camera, canvas)
+  control.enablePan = true
+  control.minDistance = 0.18
+  control.maxDistance = 56
+  control.zoomSpeed = 0.8
+  const env = environment()
+  scene.environment = env
+  scene.environmentIntensity = 0.88
+  const key = new T.DirectionalLight('#fff8f1', 1.16)
+  key.position.set(-4, 7, 3)
+  const rim = new T.DirectionalLight('#e5efff', 1.13)
+  rim.position.set(1, 3, -4)
+  const shadow = contact()
+  scene.add(key, rim, new T.HemisphereLight('#fff', '#abaeb9', 0.62), shadow)
+  const build = builder()
+  bodywork(build)
+  chassis(build)
+  engine(build)
+  cabin(build)
+  const { root, parts } = build.finish()
+  scene.add(root)
+  const original = new Map(parts.map((p) => [p, new T.Box3().setFromObject(p.group)]))
+  let settings: Settings = {
+    system: null,
+    selected: null,
+    isolated: false,
+    xray: false,
+    opened: [],
+    spread: 0,
+  }
+  const ghost = new T.MeshBasicMaterial({
+    color: '#394656',
+    opacity: 0.065,
+    transparent: true,
+    depthWrite: false,
+    side: T.FrontSide,
+  })
+  const originals = new Map<T.Mesh, T.MeshStandardMaterial>()
+  for (const p of parts)
+    for (const obj of p.group.children as T.Mesh[]) {
+      originals.set(obj, obj.material as T.MeshStandardMaterial)
+    }
+  const defaultCenter = new T.Vector3(-0.111, 0.626, 0)
+  let currentView: View = 'Perspektywa'
+  const target = defaultCenter.clone(),
+    destination = new T.Vector3()
+  let moving = false,
+    frame = 0,
+    last = 0,
+    dirty = false
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const raycaster = new T.Raycaster()
+  function render(now: number) {
+    frame = 0
+    const factor = reduced ? 1 : 1 - Math.exp(-Math.min((now - last) / 1000, 0.073) * 11)
+    last = now
+    let animating = false
+    if (dirty) {
+      for (const p of parts) {
+        if (!p.group.visible) continue
+        const move = p.pivot.clone().addScaledVector(p.shift, settings.isolated ? 0 : settings.spread)
+        p.group.position.lerp(move, factor)
+        if (p.group.position.distanceTo(move) > 0.0005) animating = true
+        else p.group.position.copy(move)
+        if (p.hinge) {
+          const { axis, angle } = p.hinge
+          const end = settings.opened.includes(p.name) && !settings.isolated ? angle : 0
+          const diff = end - p.group.rotation[axis]
+          if (Math.abs(diff) > 0.0008) animating = true
+          p.group.rotation[axis] += diff * factor
+        }
+      }
+      dirty = animating
+    }
+    if (moving) {
+      camera.position.lerp(destination, factor)
+      control.target.lerp(target, factor)
+      moving = camera.position.distanceTo(destination) + target.distanceTo(control.target) > 0.001
+      if (!moving) {
+        camera.position.copy(destination)
+        control.target.copy(target)
+      }
+      control.update()
+    }
+    shadow.visible = !settings.system && !settings.isolated && !settings.xray && camera.position.y > 0.01
+    shadow.material.opacity = 1 - settings.spread
+    renderer.render(scene, camera)
+    if (animating || moving) request()
+  }
+  function request() {
+    if (!frame) frame = requestAnimationFrame(render)
+  }
+  // Fit the projected corners of each part separately. Empty space between
+  // assemblies should not keep the camera far from the selected system.
+  function detailDistance(direction: T.Vector3) {
+    const right = new T.Vector3().crossVectors(camera.up, direction).normalize()
+    const up = new T.Vector3().crossVectors(direction, right)
+    const corners: T.Vector3[] = []
+    const extent = new T.Box3()
+    for (const p of parts)
+      if (p.group.visible) {
+        const offset = p.shift.clone().multiplyScalar(settings.isolated ? 0 : settings.spread)
+        const { min, max } = original.get(p)!
+        for (const x of [min.x, max.x])
+          for (const y of [min.y, max.y])
+            for (const z of [min.z, max.z]) {
+              const corner = new T.Vector3(x, y, z).add(offset)
+              corners.push(corner)
+              extent.expandByPoint(corner)
+            }
+      }
+    extent.getCenter(target)
+    const tan = Math.tan(T.MathUtils.degToRad(camera.fov / 2))
+    const yLimit = tan * (camera.aspect < 1 ? 0.83 : 0.66)
+    const xLimit = tan * camera.aspect * 0.82
+    let distance = 0.24
+    for (const corner of corners) {
+      corner.sub(target)
+      const depth = corner.dot(direction)
+      distance = Math.max(
+        distance,
+        depth + Math.abs(corner.dot(right)) / xLimit,
+        depth + Math.abs(corner.dot(up)) / yLimit,
+      )
+    }
+    return distance
+  }
+  function fit(view?: View, immediate = false) {
+    const direction = view ? new T.Vector3(...views[view]) : camera.position.clone().sub(control.target)
+    currentView = view ?? 'Perspektywa'
+    if (view === 'Kabina') {
+      target.set(-0.55, 0.61, 0.189)
+      destination.set(0.194, 1.068, 0.235)
+      camera.fov = camera.aspect < 0.86 ? 94 : 79
+    } else if (view === 'Komora silnika') {
+      target.set(-1.39, 0.68, 0)
+      destination.copy(target).addScaledVector(direction.normalize(), Math.max(3, 4.59 / camera.aspect))
+      camera.fov = 26
+    } else {
+      camera.fov = 26
+      const whole = settings.xray || (!settings.isolated && !settings.system)
+      if (whole) target.copy(view && view !== 'Perspektywa' ? new T.Vector3(0, 0.71, 0) : defaultCenter)
+      const narrow = camera.aspect < 1
+      let radius = Math.max(1.33, (narrow ? 2.16 : 2.55) / camera.aspect) * (1 + 0.53 * settings.spread)
+      if (view === 'Bok') radius = Math.max(1.19, 2.58 / camera.aspect) * (1 + 0.43 * settings.spread)
+      if (view === 'Z góry' || view === 'Podwozie')
+        radius = Math.max(1.49, 2.55 / camera.aspect) * (1 + 0.7 * settings.spread)
+      if (view === 'Przód' || view === 'Tył')
+        radius = Math.max(1.57, 1.83 / camera.aspect) * (1 + 0.65 * settings.spread)
+      direction.normalize()
+      const distance = whole
+        ? radius / Math.sin(T.MathUtils.degToRad(camera.fov / 2))
+        : detailDistance(direction)
+      destination.copy(target).addScaledVector(direction, Math.min(54, distance))
+    }
+    camera.updateProjectionMatrix()
+    moving = !immediate
+    if (immediate) {
+      control.target.copy(target)
+      camera.position.copy(destination)
+      control.update()
+    }
+    request()
+  }
+  function resize() {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight
+    if (!w || !h) return
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    fit(currentView, true)
+  }
+  const observer = new ResizeObserver(resize)
+  observer.observe(canvas)
+  resize()
+  control.addEventListener('change', request)
+  control.addEventListener('start', () => {
+    moving = false
+  })
+  const start = new T.Vector2()
+  function hit(e: PointerEvent) {
+    const rect = canvas.getBoundingClientRect()
+    raycaster.setFromCamera(
+      new T.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        1 - ((e.clientY - rect.top) / rect.height) * 2,
+      ),
+      camera,
+    )
+    const result = raycaster.intersectObjects(
+      parts.filter((p) => p.group.visible).map((p) => p.group),
+      true,
+    )
+    return result[0]?.object.parent?.name ?? null
+  }
+  function down(e: PointerEvent) {
+    if (e.isPrimary) start.set(e.clientX, e.clientY)
+    else start.set(Infinity, Infinity)
+  }
+  function up(e: PointerEvent) {
+    if (e.button === 0 && e.isPrimary && start.distanceTo(new T.Vector2(e.clientX, e.clientY)) < 5)
+      pick(hit(e))
+  }
+  canvas.addEventListener('pointerdown', down)
+  canvas.addEventListener('pointerup', up)
+  canvas.addEventListener('webglcontextrestored', request)
+  function apply(next: Settings) {
+    const refit =
+      next.system !== settings.system ||
+      next.xray !== settings.xray ||
+      next.isolated !== settings.isolated ||
+      (next.isolated && settings.selected !== next.selected)
+    const spread = next.spread !== settings.spread
+    settings = next
+    for (const p of parts) {
+      const active = next.selected === p.name
+      p.group.visible = next.xray || (next.isolated ? active : !next.system || p.system === next.system)
+      for (const mesh of p.group.children as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[]) {
+        const material = originals.get(mesh)!
+        material.emissive.set(active && !next.isolated ? 0xc64e09 : 0)
+        const drawable: T.Mesh = mesh
+        drawable.material = next.xray && !active ? ghost : material
+      }
+    }
+    dirty = true
+    if (refit) fit('Perspektywa')
+    else if (spread)
+      fit(currentView === 'Kabina' || currentView === 'Komora silnika' ? 'Perspektywa' : undefined)
+    request()
+  }
+  function zoom(multiplier: number) {
+    moving = false
+    camera.position.sub(control.target).multiplyScalar(multiplier).add(control.target)
+    control.update()
+  }
+  function dispose() {
+    observer.disconnect()
+    control.dispose()
+    canvas.removeEventListener('pointerdown', down)
+    canvas.removeEventListener('pointerup', up)
+    canvas.removeEventListener('webglcontextrestored', request)
+    cancelAnimationFrame(frame)
+    for (const [object, material] of originals) object.material = material
+    ghost.dispose()
+    scene.traverse((obj) => {
+      if (obj instanceof T.Mesh) {
+        obj.geometry.dispose()
+        obj.material.map?.dispose()
+        obj.material.dispose()
+      }
+    })
+    env.dispose()
+    renderer.dispose()
+  }
+  function rotate(key: string) {
+    moving = false
+    const polar = new T.Spherical().setFromVector3(camera.position.clone().sub(control.target))
+    polar.theta += key === 'ArrowLeft' ? -0.15 : key === 'ArrowRight' ? 0.15 : 0
+    polar.phi += key === 'ArrowUp' ? -0.15 : key === 'ArrowDown' ? 0.15 : 0
+    camera.position.setFromSpherical(polar.makeSafe()).add(control.target)
+    control.update()
+  }
+  return {
+    parts: parts.map(({ name, description, source, system, hinge }: Part) => ({
+      name,
+      description,
+      source,
+      system,
+      hinge,
+    })),
+    apply,
+    fit,
+    zoom,
+    rotate,
+    dispose,
+  }
+}
+export type Viewer = ReturnType<typeof viewer>

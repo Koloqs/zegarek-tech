@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-  schedule:
-    - cron: '37 5 * * *'
   workflow_dispatch:
 
 permissions:
@@ -33,22 +31,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Restore last successful parking snapshot
-        id: parking-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: .parking-cache/parking-data.json
-          key: parking-v3-${{ github.run_id }}
-          restore-keys: parking-v3-
-
-      - name: Select parking snapshot
-        if: github.event_name == 'push'
-        run: npm run data:parking -- --cached-only
-
-      - name: Refresh parking snapshot
-        if: github.event_name != 'push'
-        run: npm run data:parking
-
       - name: Lint
         run: npm run lint
 
@@ -57,13 +39,6 @@ jobs:
 
       - name: Build
         run: npm run build
-
-      - name: Save parking snapshot
-        if: github.event_name != 'push' && hashFiles('.parking-cache/parking-data.json') != ''
-        uses: actions/cache/save@v4
-        with:
-          path: .parking-cache/parking-data.json
-          key: ${{ steps.parking-cache.outputs.cache-primary-key }}
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
