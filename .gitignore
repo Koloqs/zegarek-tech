@@ -28,3 +28,6 @@ dist-ssr
 public/parking-data.json.tmp
 .playwright-cli/
 output/playwright/
+
+# Local model comparison images and design notes
+.dream-loop/

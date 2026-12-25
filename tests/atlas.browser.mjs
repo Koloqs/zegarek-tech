@@ -2,6 +2,9 @@
 async (page) => {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (entry) => {
+    if (entry.type() === 'error' && /WebGL|shader/i.test(entry.text())) errors.push(entry.text())
+  })
   function check(condition, message) {
     if (!condition) throw new Error(message)
   }
@@ -26,6 +29,10 @@ async (page) => {
   await page.reload()
   await page.locator('.loading').waitFor({ state: 'hidden' })
   await catalog.waitFor()
+  check(
+    await canvas.evaluate((el) => el.getContext('webgl2')?.isContextLost() === false && el.width > 0),
+    'Brak aktywnego kontekstu WebGL 2',
+  )
   const total = Number(await catalog.innerText())
   check(total >= 105, 'Niepełny katalog')
   await page.keyboard.press('/')
@@ -156,6 +163,39 @@ async (page) => {
       'Nachodzące kontrolki ' + width,
     )
   }
+  // A narrow mouse viewport alone does not exercise OrbitControls' touch handlers.
+  const context = await page.context().browser().newContext({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 393, height: 852 },
+    deviceScaleFactor: 1.5,
+  })
+  let tapped
+  try {
+    const mobile = await context.newPage()
+    mobile.on('pageerror', (error) => errors.push(error.message))
+    const action = (name) => mobile.getByRole('button', { name, exact: true })
+    await mobile.goto(page.url())
+    await mobile.locator('.openDrawer').waitFor()
+    for (const name of ['Maska', 'Drzwi', 'Bagażnik']) {
+      await action(name).tap()
+      check(await pressed(action(name)), 'Dotyk ' + name)
+    }
+    await action('Przywróć widok').tap()
+    await mobile.locator('.openDrawer').tap()
+    await mobile.getByRole('textbox').fill('alternator')
+    await mobile.locator('.partRow').first().tap()
+    const title = mobile.locator('.details h2')
+    check((await title.innerText()) === 'Alternator', 'Wybór z katalogu na telefonie')
+    await action('Położenie w aucie').tap()
+    await action('Przywróć widok').tap()
+    await mobile.waitForTimeout(1000)
+    await mobile.locator('.studio canvas').tap()
+    tapped = await title.innerText()
+    check(tapped.length > 0, 'Wybór części dotykiem')
+  } finally {
+    await context.close()
+  }
   check(!errors.length, errors.join(', '))
-  return { total, picked, groups, views, lessons }
+  return { total, picked, tapped, groups, views, lessons }
 }

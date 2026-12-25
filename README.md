@@ -5,7 +5,7 @@
 ## Co można obejrzeć
 
 - 105 wybieralnych części i zespołów w siedmiu układach. Obrót jednym palcem, zbliżenie i przesuwanie dwoma. Mysz obsługuje przeciąganie, kółko i przesuwanie prawym przyciskiem. Po ustawieniu fokusu na modelu działają strzałki, plus, minus i R.
-- Osiem widoków, w tym kabina, komora silnika i podwozie. Otwieranie maski, drzwi i klapy. Pojedyncze drzwi można otworzyć w panelu szczegółów.
+- Osiem widoków, w tym kabina, komora silnika i podwozie. Otwieranie maski, drzwi i klapy. Pojedyncze drzwi można otworzyć w panelu szczegółów. W gotowych ujęciach kamera uwzględnia rozmiar otwartych paneli. Po ręcznym przybliżeniu lub obrocie zachowuje ustawiony kadr.
 - Suwak rozsuwa wszystkie zespoły albo wybrany układ. Wybór części z modelu lub listy daje dostęp do opisu, źródła, izolacji i prześwietlenia auta. Wyszukiwarka przyjmuje nazwy bez polskich znaków. Klawisz `/` przenosi do wyszukiwarki. Na komputerze zatrzymanie kursora nad modelem pokazuje nazwę części. Przycisk 360° włącza automatyczny obrót, dotknięcie modelu go zatrzymuje.
 - Pięć lekcji. Diesel ma obrotowy mechanizm 3D czterech cylindrów. Turbo, przeniesienie napędu, chłodzenie i hamulce mają animowane schematy. W napędzie można porównać obroty kół na pięciu biegach.
 
@@ -42,7 +42,7 @@ npm run build
 npm run preview -- --host 127.0.0.1 --port 4187
 ```
 
-W drugim terminalu można uruchomić scenariusz w przeglądarce z WebGL 2.
+W drugim terminalu można uruchomić scenariusz w Chromium z WebGL 2. Sprawdza działanie katalogu, kamery, lekcji, zgłoszenia błędów shaderów i wybór części dotykiem w emulacji telefonu.
 
 ```sh
 npx --yes --package @playwright/cli playwright-cli -s=atlas open http://127.0.0.1:4187/
@@ -58,6 +58,6 @@ Miniatury w `public/catalog.png` powstają z geometrii aplikacji. Po zmianie geo
 
 Push do `main` uruchamia [GitHub Pages](https://github.com/Koloqs/zegarek-tech/actions/workflows/pages.yml). Po instalacji, kontroli kodu, testach i kompilacji workflow wysyła `dist`. Domenę zachowuje `public/CNAME`.
 
-Pierwszą wersję atlasu z czerwonym samochodem zachowano w [913a684](https://github.com/Koloqs/zegarek-tech/commit/913a684). Cofnięcie aktualizacji białego auta polega na wykonaniu `git revert` dla commita tej aktualizacji i wypchnięciu zmiany na `main`.
+Pierwszą wersję atlasu z czerwonym samochodem zachowano w [913a684](https://github.com/Koloqs/zegarek-tech/commit/913a684), a pierwszą z białym lakierem w [9e604ac](https://github.com/Koloqs/zegarek-tech/commit/9e604ac). Aby cofnąć ostatnią aktualizację, wykonaj `git revert` dla jej commita i wyślij zmianę na `main`.
 
 Wersję z mapą zachowano na [backup/parking-2026-12-23](https://github.com/Koloqs/zegarek-tech/tree/backup/parking-2026-12-23), commit `c5d3207`. Aby przywrócić mapę po cofnięciu późniejszych aktualizacji atlasu, w czystej kopii aktualnego `main` wykonaj `git revert 913a684`, sprawdź wynik i wyślij `git push origin main`. Przywraca to także dotychczasowe zadanie odświeżania danych parkingowych bez przepisywania historii.

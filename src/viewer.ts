@@ -7,7 +7,7 @@ import { engine } from './engine.ts'
 import { cabin } from './cabin.ts'
 
 export const views = {
-  Perspektywa: [-7.1, 2.12, 7.85],
+  Perspektywa: [-8.1, 2.24, 7.68],
   Przód: [-8, 0.55, 0],
   Bok: [0, 0.58, 8],
   Tył: [8, 0.57, 0],
@@ -32,11 +32,12 @@ function environment() {
     for (let x = 0; x < 512; x++) {
       const t = y / 256,
         u = x / 512
-      let l = t < 0.44 ? 0.21 : t < 0.53 ? 0.048 : t < 0.68 ? 0.48 : 0.87
+      let l = t < 0.44 ? 0.21 : t < 0.53 ? 0.028 : t < 0.68 ? 0.48 : 0.87
       if (t > 0.591 && t < 0.67 && u % 0.31 < 0.274) l = 2.32
       if (t > 0.76 && t < 0.92 && u < 0.52) l = 1.38
-      if (t > 0.36 && t < 0.56 && u % 0.25 < 0.022) l = 1.6
-      data.set([l * 0.98, l, l * 1.04, 1], (y * 512 + x) * 4)
+      if (t > 0.21 && t < 0.37 && u % 0.125 < 0.038) l = 0.77
+      if (t > 0.36 && t < 0.56 && u % 0.25 < 0.022) l = 2.8
+      data.set([l, l * 0.994, l * 0.989, 1], (y * 512 + x) * 4)
     }
   const map = new T.DataTexture(data, 512, 256, T.RGBAFormat, T.FloatType)
   map.mapping = T.EquirectangularReflectionMapping
@@ -45,18 +46,28 @@ function environment() {
 }
 function contact() {
   const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 256
+  // Leave room for the blur kernel. Clipping it at the texture boundary
+  // produces a visible straight edge ahead of the front bumper.
+  const padding = 64
+  const scale = 5.2 / 512
+  canvas.width = 512 + 2 * padding
+  canvas.height = 256 + 2 * padding
   const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#191718'
-  ctx.filter = 'blur(19px)'
-  ctx.globalAlpha = 0.59
-  ctx.fillRect(54, 63, 402, 137)
-  ctx.filter = 'blur(10px)'
-  ctx.globalAlpha = 0.77
-  ctx.fillRect(69, 78, 381, 107)
-  ctx.filter = 'blur(4px)'
-  ctx.globalAlpha = 0.95
+  ctx.translate(padding, padding)
+  // The footprint narrows beneath the overhangs and fades into the floor.
+  ctx.fillStyle = '#09090a'
+  for (const [blur, alpha, inset] of [
+    [24, 0.68, 34],
+    [14, 0.86, 51],
+    [7, 0.96, 69],
+  ]) {
+    ctx.filter = 'blur(' + blur + 'px)'
+    ctx.globalAlpha = alpha
+    ctx.beginPath()
+    ctx.roundRect(inset, 41 + inset * 0.22, 512 - inset * 2, 174 - inset * 0.44, 58)
+    ctx.fill()
+  }
+  ctx.globalAlpha = 0.98
   for (const x of [137, 386])
     for (const y of [56, 200]) {
       ctx.filter = 'blur(6px)'
@@ -65,8 +76,13 @@ function contact() {
       ctx.fillRect(x - 14, y - 9, 28, 18)
     }
   const plane = new T.Mesh(
-    new T.PlaneGeometry(5.2, 2.6),
-    new T.MeshBasicMaterial({ map: new T.CanvasTexture(canvas), transparent: true, depthWrite: false }),
+    new T.PlaneGeometry(canvas.width * scale, canvas.height * scale),
+    new T.MeshBasicMaterial({
+      map: new T.CanvasTexture(canvas),
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    }),
   )
   plane.rotation.x = -Math.PI / 2
   plane.position.y = -0.002
@@ -95,10 +111,10 @@ export function viewer(
   control.zoomSpeed = 0.8
   const env = environment()
   scene.environment = env
-  scene.environmentIntensity = 0.76
-  const key = new T.DirectionalLight('#fffaf3', 0.93)
+  scene.environmentIntensity = 0.83
+  const key = new T.DirectionalLight('#fffcfa', 0.93)
   key.position.set(-4, 7, 3)
-  const rim = new T.DirectionalLight('#e5efff', 0.81)
+  const rim = new T.DirectionalLight('#f4f6ff', 0.63)
   rim.position.set(1, 3, -4)
   const shadow = contact()
   scene.add(key, rim, new T.HemisphereLight('#fff', '#a1a0a0', 0.42), shadow)
@@ -110,6 +126,17 @@ export function viewer(
   const { root, parts } = build.finish()
   scene.add(root)
   const original = new Map(parts.map((p) => [p, new T.Box3().setFromObject(p.group)]))
+  // Measure each panel at the far end of its hinge travel once. A closed
+  // hatch fits on a phone even when the raised one crosses the viewport.
+  const raised = new Map<Part, T.Box3>()
+  for (const p of parts) {
+    if (!p.hinge) continue
+    const { axis, angle } = p.hinge
+    p.group.rotation[axis] = angle
+    raised.set(p, new T.Box3().setFromObject(p.group, true))
+    p.group.rotation[axis] = 0
+    p.group.updateMatrixWorld()
+  }
   let settings: Settings = {
     system: null,
     selected: null,
@@ -130,8 +157,9 @@ export function viewer(
     for (const obj of p.group.children as T.Mesh[]) {
       originals.set(obj, obj.material as T.MeshStandardMaterial)
     }
-  const defaultCenter = new T.Vector3(-0.111, 0.626, 0)
+  const defaultCenter = new T.Vector3(-0.105, 0.643, 0)
   let currentView: View = 'Perspektywa'
+  let manualCamera = false
   const target = defaultCenter.clone(),
     destination = new T.Vector3()
   let moving = false,
@@ -195,15 +223,17 @@ export function viewer(
   }
   // Fit the projected corners of each part separately. Empty space between
   // assemblies should not keep the camera far from the selected system.
-  function detailDistance(direction: T.Vector3) {
+  function detailDistance(direction: T.Vector3, panelsOnly = false) {
     const right = new T.Vector3().crossVectors(camera.up, direction).normalize()
     const up = new T.Vector3().crossVectors(direction, right)
     const corners: T.Vector3[] = []
     const extent = new T.Box3()
     for (const p of parts)
       if (p.group.visible) {
+        const open = !settings.isolated && settings.opened.includes(p.name)
+        if (panelsOnly && !open) continue
         const offset = p.shift.clone().multiplyScalar(settings.isolated ? 0 : settings.spread)
-        const { min, max } = original.get(p)!
+        const { min, max } = (open && raised.get(p)) || original.get(p)!
         for (const x of [min.x, max.x])
           for (const y of [min.y, max.y])
             for (const z of [min.z, max.z]) {
@@ -212,10 +242,10 @@ export function viewer(
               extent.expandByPoint(corner)
             }
       }
-    extent.getCenter(target)
+    if (!panelsOnly) extent.getCenter(target)
     const tan = Math.tan(T.MathUtils.degToRad(camera.fov / 2))
-    const yLimit = tan * (camera.aspect < 1 ? 0.83 : 0.66)
-    const xLimit = tan * camera.aspect * 0.82
+    const yLimit = tan * (panelsOnly ? 0.88 : camera.aspect < 1 ? 0.83 : 0.66)
+    const xLimit = tan * camera.aspect * (panelsOnly ? 0.94 : 0.82)
     let distance = 0.24
     for (const corner of corners) {
       corner.sub(target)
@@ -229,6 +259,7 @@ export function viewer(
     return distance
   }
   function fit(view?: View, immediate = false) {
+    manualCamera = !view
     const direction = view ? new T.Vector3(...views[view]) : camera.position.clone().sub(control.target)
     currentView = view ?? 'Perspektywa'
     if (view === 'Kabina') {
@@ -254,7 +285,7 @@ export function viewer(
             : defaultCenter,
         )
       const narrow = camera.aspect < 1
-      let radius = Math.max(1.33, (narrow ? 2.16 : 2.55) / camera.aspect) * (1 + 0.53 * settings.spread)
+      let radius = Math.max(1.33, (narrow ? 2.16 : 2.49) / camera.aspect) * (1 + 0.53 * settings.spread)
       if (view === 'Bok')
         radius =
           Math.max(1.28, (canvas.clientWidth < 700 ? 2.54 : 2.81) / camera.aspect) *
@@ -266,9 +297,10 @@ export function viewer(
       if (view === 'Przód' || view === 'Tył')
         radius = Math.max(1.57, 1.83 / camera.aspect) * (1 + 0.65 * settings.spread)
       direction.normalize()
-      const distance = whole
+      let distance = whole
         ? radius / Math.sin(T.MathUtils.degToRad(camera.fov / 2))
         : detailDistance(direction)
+      if (whole && settings.opened.length) distance = Math.max(distance, detailDistance(direction, true))
       destination.copy(target).addScaledVector(direction, Math.min(54, distance))
     }
     camera.updateProjectionMatrix()
@@ -284,7 +316,9 @@ export function viewer(
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     if (!w || !h) return
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
+    renderer.setPixelRatio(
+      Math.min(2, Math.max(window.devicePixelRatio, Math.min(1.75, Math.sqrt(2300000 / (w * h))))),
+    )
     renderer.setSize(w, h, false)
     camera.aspect = w / h
     fit(currentView, true)
@@ -294,6 +328,7 @@ export function viewer(
   resize()
   control.addEventListener('change', request)
   control.addEventListener('start', () => {
+    manualCamera = true
     moving = false
   })
   const start = new T.Vector2()
@@ -359,6 +394,7 @@ export function viewer(
       next.isolated !== settings.isolated ||
       (next.isolated && settings.selected !== next.selected)
     const spread = next.spread !== settings.spread
+    const panelsChanged = next.opened !== settings.opened
     settings = next
     for (const p of parts) {
       const active = next.selected === p.name
@@ -374,9 +410,11 @@ export function viewer(
     if (refit) fit('Perspektywa')
     else if (spread)
       fit(currentView === 'Kabina' || currentView === 'Komora silnika' ? 'Perspektywa' : undefined)
+    else if (panelsChanged && !manualCamera && !spinning) fit(currentView)
     request()
   }
   function zoom(multiplier: number) {
+    manualCamera = true
     moving = false
     camera.position.sub(control.target).multiplyScalar(multiplier).add(control.target)
     control.update()
@@ -405,6 +443,7 @@ export function viewer(
     renderer.dispose()
   }
   function rotate(key: string) {
+    manualCamera = true
     moving = false
     const polar = new T.Spherical().setFromVector3(camera.position.clone().sub(control.target))
     polar.theta += key === 'ArrowLeft' ? -0.15 : key === 'ArrowRight' ? 0.15 : 0

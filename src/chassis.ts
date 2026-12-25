@@ -32,7 +32,7 @@ export function chassis(b: Builder) {
         'gi#page=43',
         [x * 0.23, -0.14, s * 1.14],
       )
-      grid(rubber, 72, 24, (u, v) => {
+      grid(rubber, 96, 40, (u, v) => {
         const angle = u * Math.PI * 2
         const l = Math.sin(v * 2 * Math.PI),
           m = Math.cos(v * 2 * Math.PI)
@@ -43,19 +43,21 @@ export function chassis(b: Builder) {
           z + 0.0925 * Math.sign(l) * Math.abs(l) ** 0.52,
         ]
       })
-      for (const r of [0.21, 0.22, 0.266, 0.275]) ring(trim, [x, 0.311, outward(0.094)], r, 0.0022)
-      for (let j = -2; j <= 2; j++) ring(black, [x, 0.311, outward(0.029 * j)], 0.308, 0.003)
+      for (const r of [0.207, 0.216, 0.22, 0.266, 0.275]) ring(trim, [x, 0.311, outward(0.094)], r, 0.0022)
+      for (let j = -2; j <= 2; j++) ring(black, [x, 0.311, outward(0.029 * j)], 0.309, 0.0036)
       for (let j = 0; j < 68; j++) {
         const a = (j * Math.PI) / 34
         for (const sign of sides) {
           const tread: Point[] = []
           for (const [angle, r, d] of [
             [a, 0.31, 0],
-            [a + 0.044, 0.305, 0.066],
-            [a + 0.073, 0.286, 0.089],
+            [a + 0.023, 0.31, 0.045],
+            [a + 0.032, 0.305, 0.074],
+            [a + 0.035, 0.287, 0.09],
+            [a + 0.029, 0.276, 0.092],
           ])
             tread.push([x + r * Math.cos(angle), 0.311 + r * Math.sin(angle), outward(sign * d)])
-          pipe(black, 0.0023, tread, 3)
+          pipe(black, 0.0019, tread, 6)
         }
       }
       grid(steel, 56, 1, (u, v) => [
@@ -82,26 +84,39 @@ export function chassis(b: Builder) {
       for (let j = 0; j < 6; j++) {
         const petal = (u: number, v: number, depth = 0): Point => {
           const t = v * 2 - 1
-          const a = (j * Math.PI) / 3 + t * (0.515 - 0.28 * Math.sin(u * Math.PI) ** 0.5)
+          const a = (j * Math.PI) / 3 + t * (0.52 - 0.334 * Math.sin(u * Math.PI) ** 0.65)
           const r = 0.045 + 0.145 * u
           return [
             x + r * Math.cos(a),
             0.311 + r * Math.sin(a),
-            outward(0.097 - 0.009 * u + 0.007 * Math.cos(t * 3) * Math.sin(u * Math.PI) - depth),
+            outward(0.097 - 0.009 * u + 0.013 * Math.cos(t * 2.62) * Math.sin(u * Math.PI) - depth),
           ]
         }
         grid(alloy, 18, 14, petal)
         for (const v of [0, 1]) grid(steel, 18, 1, (u, h) => petal(u, v, h * 0.017))
-        grid(chrome, 16, 3, (u, v) => petal(0.28 + u * 0.708, 0.452 + 0.096 * v, -0.001))
+        grid(alloy, 16, 3, (u, v) => petal(0.28 + u * 0.708, 0.452 + 0.096 * v, -0.001))
       }
       for (let j = 0; j < 4; j++) {
         const a = (j * Math.PI) / 2 + 0.785
         const p: Point = [x + 0.051 * Math.sin(a), 0.311 + 0.051 * Math.cos(a), outward(0.1)]
-        cylinder(trim, p, 0.014, 0.006, 'z')
+        cylinder(trim, p, 0.013, 0.006, 'z')
         cylinder(chrome, p, 0.009, 0.012, 'z', 6)
       }
+      ring(alloy, [x, 0.311, outward(0.094)], 0.185, 0.004)
+      ring(steel, [x, 0.311, outward(0.095)], 0.075, 0.0015)
+      ring(trim, [x, 0.311, outward(0.097)], 0.035, 0.0016)
       ring(chrome, [x, 0.311, outward(0.1)], 0.031, 0.003)
       box(steel, [x, 0.311, outward(0.1)], [0.065, 0.016, 0.005])
+      b.badge(
+        'NISSAN',
+        [x, 0.311, outward(0.104)],
+        [0, 0.014, 0.062],
+        false,
+        '#62605e',
+        '#fafafa',
+        false,
+        s > 0 ? 0 : Math.PI,
+      )
       part(
         'Hamulce',
         'Tarcza hamulcowa · ' + label,

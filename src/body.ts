@@ -28,7 +28,7 @@ const width = (x: number) =>
   ])
 const sideZ = (x: number, y: number) =>
   width(x) +
-  0.007 * Math.exp(-(((y - 0.71) / 0.098) ** 2)) -
+  0.005 * Math.exp(-(((y - belt(x) + 0.106) / 0.075) ** 2)) -
   0.052 * ((y - 0.59) / 0.38) ** 2 -
   0.013 * Math.max(0, (y - belt(x) + 0.145) / 0.145) ** 2
 const bottom = (x: number) => {
@@ -39,11 +39,12 @@ const topZ = (x: number) => sideZ(x, belt(x))
 const roofY = (x: number) =>
   profile(x, [
     [-0.155, 1.376],
-    [0.04, 1.404],
+    [0.04, 1.409],
     [0.31, 1.424],
     [0.69, 1.431],
     [1.01, 1.428],
     [1.32, 1.415],
+    [1.5, 1.397],
     [1.57, 1.39],
   ])
 const roofZ = (x: number) =>
@@ -94,14 +95,15 @@ export function bodywork(b: Builder) {
     amber,
     pale,
     alloy,
+    steel,
   } = b
   const sidePart = (name: string, description: string, shift: Point) =>
     part('Nadwozie', name, description, 'bt', shift)
   const lampRed = paint('#dd0a1a', 0.19, 0.44)
-  const smoked = paint('#b3b7b8', 0.23, 0.42)
-  const clear = paint('#cbdce8', 0.09, 0.35)
+  const smoked = paint('#b6b9bc', 0.21, 0.68)
+  const clear = paint('#eceae6', 0.08, 0.31)
   clear.transparent = true
-  clear.opacity = 0.44
+  clear.opacity = 0.15
   clear.depthWrite = false
   function sideSkin(s: number, a: number, c: number) {
     const cuts = [
@@ -113,7 +115,7 @@ export function bodywork(b: Builder) {
       const left = cuts[i - 1],
         right = cuts[i]
       const hasArch = bottom((left + right) / 2) > 0.2
-      grid(body, Math.ceil((right - left) * 80), 14, (u, v) => {
+      grid(body, Math.ceil((right - left) * 86), 38, (u, v) => {
         const x = mix(left, right, u)
         const y = mix(hasArch ? bottom(x) : 0.195, belt(x), v)
         return [x, y, s * sideZ(x, y)]
@@ -139,13 +141,14 @@ export function bodywork(b: Builder) {
     })
     pipe(
       trim,
-      0.0028,
+      0.0019,
       Array.from({ length: 17 }, (_, i) => {
         const x = -1.855 + (0.352 * i) / 16,
           y = 0.559 - (0.02 * i) / 16
         return [x, y, s * (sideZ(x, y) + 0.001)]
       }),
     )
+    oval(trim, [-0.961, 0.743, 0.848 * s], [0.047, 0.025, 0.011])
     oval(amber, [-0.961, 0.743, 0.849 * s], [0.043, 0.021, 0.012])
     sidePart('Błotnik tylny ' + side, 'Łączy bok nadwozia ze słupkiem tylnym i otacza wnękę koła.', [
       0.35,
@@ -182,7 +185,7 @@ export function bodywork(b: Builder) {
         const radius = mix(0.343, 0.39, v),
           x = axle + radius * Math.cos(u * Math.PI),
           y = 0.31 + radius * Math.sin(u * Math.PI)
-        return [x, y, s * (sideZ(x, y) + 0.003 + 0.015 * Math.sin(v * Math.PI))]
+        return [x, y, s * (sideZ(x, y) + 0.003 + 0.008 * Math.sin(v * Math.PI))]
       })
       grid(trim, 62, 3, (u, v) => {
         const x = axle + 0.344 * Math.cos(u * Math.PI)
@@ -214,7 +217,7 @@ export function bodywork(b: Builder) {
       const start = (v: number) => (first ? mix(a, -0.135, v) : mix(a, 0.324, v))
       const end = (v: number) => (first ? mix(c, 0.318, v) : mix(c, 1.285, v))
       const windowPoint = (u: number, v: number, offset = 0): Point => {
-        const inset = first ? 0.046 * v ** 6 : 0.066 * (1 - v) ** 6 + 0.151 * v ** 4
+        const inset = first ? 0.08 * v ** 5 : 0.058 * (1 - v) ** 6 + 0.209 * v ** 4
         const x = mix(start(v) + (first ? inset : 0), end(v) - (first ? 0 : inset * u ** 3), u),
           y = mix(belt(x), doorTop(mix(start(1), end(1), u)), v)
         return [x, y, s * (sideWindowZ(x, y) + offset)]
@@ -275,12 +278,12 @@ export function bodywork(b: Builder) {
         )
       }
       const post = first ? 0.979 : 0.014
-      pipe(trim, 0.023, [windowPoint(post, 0.04), windowPoint(post, 0.5), windowPoint(post, 0.966)])
+      pipe(trim, 0.019, [windowPoint(post, 0.04), windowPoint(post, 0.5), windowPoint(post, 0.966)])
       const endStrip = first ? c : 0.932
       grid(trim, 34, 10, (u, v) => {
         const x = mix(
-          a + (first ? 0.107 + 0.052 * (v * 2 - 1) ** 2 : 0.004),
-          endStrip - (first ? 0.004 : 0.017 + 0.018 * v),
+          a + (first ? 0.107 + 0.036 * (v * 2 - 1) ** 3 + 0.019 * (v * 2 - 1) ** 4 : 0.004),
+          endStrip - (first ? 0.004 : 0.017 + 0.022 * (v * 2 - 1) ** 4),
           u,
         )
         const y = 0.402 + v * 0.083 + 0.008 * (x + 0.72)
@@ -298,7 +301,7 @@ export function bodywork(b: Builder) {
         const y = mix(bottom(a), belt(a), j / 18)
         seam.push([a, y, s * (sideZ(a, y) + 0.001)])
       }
-      pipe(black, 0.0036, seam)
+      pipe(black, 0.0021, seam)
       box(
         trim,
         [(a + Math.min(c, 0.98)) / 2, 0.57, 0.785 * s],
@@ -314,14 +317,14 @@ export function bodywork(b: Builder) {
         grid(trim, 8, 6, (u, v) => windowPoint(u * 0.165 * (1 - v), v * 0.56, 0.012))
         oval(trim, [-0.677, 0.942, s * 0.794], [0.068, 0.055, 0.038])
         box(black, [-0.626, 0.946, s * 0.964], [0.12, 0.074, 0.24], 0.036, [0, 0.24 * s, 0])
-        box(body, [-0.642, 0.984, s * 0.968], [0.13, 0.105, 0.238], 0.051, [0, 0.24 * s, 0])
+        box(body, [-0.642, 0.99, s * 0.968], [0.135, 0.118, 0.238], 0.051, [0, 0.24 * s, 0])
         oval(black, [-0.595, 0.97, s * 0.974], [0.045, 0.061, 0.111], [0, 0.24 * s, 0])
         oval(chrome, [-0.58, 0.973, s * 0.974], [0.039, 0.052, 0.104], [0, 0.24 * s, 0])
       }
     }
     sidePart('Próg ' + side, 'Usztywnia dolną krawędź otworów drzwiowych.', [0, -0.31, s * 0.54])
-    box(body, [0.05, 0.185, s * 0.782], [1.813, 0.067, 0.102], 0.027)
-    pipe(trim, 0.005, [
+    box(body, [0.05, 0.185, s * 0.774], [1.813, 0.06, 0.089], 0.027)
+    pipe(trim, 0.003, [
       [-0.8, 0.22, s * 0.816],
       [0, 0.22, s * 0.816],
       [0.93, 0.22, s * 0.816],
@@ -335,7 +338,11 @@ export function bodywork(b: Builder) {
   grid(body, 35, 28, (u, v) => {
     const x = mix(-0.155, 1.57, u),
       t = v * 2 - 1
-    return [x, roofY(x) + 0.009 * (1 - t * t), roofZ(x) * t]
+    return [
+      x,
+      roofY(x) + mix(0.009, 0.021, u) * (1 - t * t) + 0.027 * Math.sin(u * Math.PI) * (1 - t ** 8),
+      roofZ(x) * t,
+    ]
   })
   for (const s of sides) {
     grid(body, 35, 4, (u, v) => {
@@ -356,13 +363,13 @@ export function bodywork(b: Builder) {
     ])
     pipe(
       trim,
-      0.006,
+      0.0025,
       Array.from({ length: 32 }, (_, i) => {
         const x = mix(-0.127, 1.55, i / 31)
-        return [x, roofY(x) + 0.003, s * (roofZ(x) - 0.038)]
+        return [x, roofY(x) + 0.002 + 0.0105 * Math.sin((i / 31) * Math.PI), s * (roofZ(x) - 0.038)]
       }),
     )
-    box(trim, [0.29, 1.131, s * 0.708], [0.07, 0.513, 0.048], 0.018, [-s * 0.356, 0, -0.124])
+    box(trim, [0.29, 1.131, s * 0.694], [0.064, 0.488, 0.043], 0.018, [-s * 0.356, 0, -0.124])
   }
   pipe(black, 0.006, [
     [0.064, 1.419, 0],
@@ -381,23 +388,37 @@ export function bodywork(b: Builder) {
   const wind = (u: number, v: number): Point => {
     const t = 2 * u - 1
     return [
-      mix(-0.795, -0.155, v) - 0.069 * (1 - t * t) * (1 - v),
+      mix(-0.795, -0.155, v) - 0.069 * (1 - t * t) * (1 - v) - 0.023 * (1 - t ** 4) * Math.sin(Math.PI * v),
       mix(0.907, 1.376, v) + mix(0.021, 0.009, v) * (1 - t * t),
       t * mix(0.769, 0.59, v),
     ]
   }
-  grid(glass, 34, 12, wind)
+  grid(glass, 42, 18, wind)
+  // Inner ceramic border and rubber gasket follow the compound glass contour.
+  for (const edge of [0, 1]) {
+    grid(trim, 32, 4, (u, v) => {
+      const t = 2 * u - 1
+      return wind(u, edge ? 1 - v * (0.034 + 0.041 * t ** 10) : v * (0.064 + 0.047 * t ** 10))
+    })
+    grid(trim, 18, 2, (u, v) => wind(edge ? 1 - 0.022 * v : 0.022 * v, u))
+  }
   for (const s of [0, 1]) {
     pipe(
       trim,
-      0.014,
+      0.009,
       Array.from({ length: 19 }, (_, i) => wind(i / 18, s)),
     )
     pipe(
       trim,
-      0.009,
+      0.016,
       Array.from({ length: 11 }, (_, i) => wind(s, i / 10)),
     )
+    const pivot = wind(0.39 + s * 0.44, 0.025)
+    pivot[1] += 0.012
+    oval(trim, pivot, [0.021, 0.012, 0.018])
+    const joint = wind(0.265 + s * 0.445, 0.055)
+    joint[1] += 0.014
+    pipe(trim, 0.008, [pivot, joint])
     pipe(black, 0.008, [
       wind(0.07 + s * 0.445, 0.052),
       wind(0.27 + s * 0.445, 0.048),
@@ -417,24 +438,28 @@ export function bodywork(b: Builder) {
     const t = v * 2 - 1,
       x = mix(-1.85, -0.797, u)
     const z = frontZ(x) * t
-    const crease = 0.009 * Math.exp(-((Math.abs(t) - 0.78) ** 2) / 0.003) * Math.sin(u * Math.PI)
+    const crease = 0.0045 * Math.exp(-((Math.abs(t) - 0.78) ** 2) / 0.004) * Math.sin(u * Math.PI)
     return [
       x + (nose(z) + 1.85) * (1 - u) - 0.072 * (1 - t * t) * u,
-      hoodHeight(x) + (0.036 + 0.013 * Math.sin(u * Math.PI)) * (1 - t * t) - 0.021 * (1 - u) ** 7 + crease,
+      hoodHeight(x) + (0.036 + 0.021 * Math.sin(u * Math.PI)) * (1 - t * t) - 0.021 * (1 - u) ** 7 + crease,
       z,
     ]
   }
   grid(body, 38, 74, hood)
-  ring(chrome, [-2.093, 0.783, 0], 0.05, 0.009, 'x')
-  badge('NISSAN', [-2.105, 0.783, 0], [0, 0.034, 0.132], true, '#777878', '#fff')
+  ring(trim, [-2.101, 0.783, 0], 0.043, 0.009, 'x')
+  ring(chrome, [-2.105, 0.783, 0], 0.043, 0.006, 'x')
+  badge('NISSAN', [-2.113, 0.783, 0], [0, 0.029, 0.116], true, '#727374', '#ffffff')
   grid(body, 52, 3, (u, v) => {
     const [x, y, z] = hood(0, u)
-    return [x - 0.003, y - v * (0.049 + 0.023 * Math.exp(-((z / 0.16) ** 2))), z]
+    return [x - 0.016 * Math.sin(v * 1.57), y - v * (0.049 + 0.023 * Math.exp(-((z / 0.16) ** 2))), z]
   })
   pipe(
     trim,
     0.003,
-    Array.from({ length: 42 }, (_, i) => hood(0, i / 41)),
+    Array.from({ length: 42 }, (_, i) => {
+      const [x, y, z] = hood(0, i / 41)
+      return [x - 0.017, y - 0.049 - 0.023 * Math.exp(-((z / 0.16) ** 2)), z]
+    }),
   )
   grid(trim, 22, 18, (u, v) => {
     const [x, y, z] = hood(0.105 + u * 0.785, 0.101 + v * 0.798)
@@ -443,7 +468,7 @@ export function bodywork(b: Builder) {
   for (const s of sides) {
     pipe(
       trim,
-      0.0035,
+      0.0019,
       Array.from({ length: 20 }, (_, i) => {
         const u = i / 19,
           x = mix(-1.85, -0.797, u)
@@ -493,7 +518,7 @@ export function bodywork(b: Builder) {
     )
     pipe(
       trim,
-      0.017,
+      0.005,
       Array.from({ length: 25 }, (_, i) => hatch(i / 24, end)),
     )
   }
@@ -531,28 +556,47 @@ export function bodywork(b: Builder) {
       const shoulder =
         0.032 * Math.sin(Math.PI * v) +
         0.012 * Math.exp(-((v - 0.52) ** 2) / 0.005) +
-        0.016 * Math.exp(-((v - 0.066) ** 2) / 0.002)
+        0.019 * Math.exp(-((v - 0.066) ** 2) / 0.002)
       return [
-        shape((isFront ? 0.748 : 0.774) * t) + face * (shoulder - 0.027 * (1 - v) ** 6) * (1 - t ** 8),
+        shape((isFront ? 0.748 : 0.774) * t) + face * (shoulder - 0.049 * (1 - v) ** 8) * (1 - t ** 8),
         y,
         z,
       ]
     }
-    grid(body, 64, 24, bumper)
+    grid(body, 78, 42, bumper)
     grid(body, 56, 4, (u, v) => {
       const [x, y, z] = bumper(u, 0)
       return [mix(x, isFront ? -1.85 : 1.91, v), y - 0.009 * Math.sin(v * Math.PI), z]
     })
 
     if (isFront) {
-      grid(black, 34, 8, (u, v) => {
-        const z = (u * 2 - 1) * (0.399 + v * 0.055)
-        return [nose(z) - 0.037, mix(0.254, 0.383, v), z]
-      })
+      const lowerGrille = (u: number, v: number): Point => {
+        const z = (u * 2 - 1) * (0.451 + v * 0.027 - 0.036 * (2 * v - 1) ** 6)
+        return [nose(z) - 0.037, mix(0.251, 0.386, v), z]
+      }
+      grid(black, 40, 16, lowerGrille)
+      for (const edge of [0, 1]) {
+        pipe(
+          alloy,
+          0.005,
+          Array.from({ length: 40 }, (_, i) => lowerGrille(i / 39, edge)),
+        )
+        pipe(
+          alloy,
+          0.005,
+          Array.from({ length: 18 }, (_, i) => lowerGrille(edge, i / 17)),
+        )
+      }
+      for (const y of [0.275, 0.354]) {
+        grid(trim, 36, 3, (u, v) => {
+          const z = (u - 0.5) * 0.91
+          return [nose(z) - 0.038 - 0.005 * v, y + v * 0.008, z]
+        })
+      }
       for (const s of [-1, 0, 1]) box(trim, [nose(0.218 * s) - 0.04, 0.321, 0.218 * s], [0.012, 0.133, 0.016])
-      grid(body, 28, 2, (u, v) => [nose(u * 0.865 - 0.4325) - 0.044, 0.311 + 0.011 * v, u * 0.865 - 0.4325])
-      box(black, [-2.12, 0.48, 0], [0.037, 0.149, 0.545])
-      badge('ALMERA', [-2.141, 0.48, 0], [0, 0.118, 0.504], true, '#f5f6f7', '#15191c')
+      grid(steel, 28, 2, (u, v) => [nose(u * 0.92 - 0.46) - 0.044, 0.311 + 0.011 * v, u * 0.92 - 0.46])
+      box(black, [-2.12, 0.48, 0], [0.029, 0.149, 0.558])
+      badge('ALMERA', [-2.136, 0.48, 0], [0, 0.134, 0.536], true, '#f5f6f7', '#15191c')
     }
     for (const s of sides) {
       const wrap = (u: number, v: number, offset: number): Point => {
@@ -561,7 +605,7 @@ export function bodywork(b: Builder) {
       }
       const moulding = (u: number, v: number, depth: number): Point => {
         const z = mix(
-          0.47 + 0.028 * (2 * v - 1) ** 2,
+          0.464 + 0.022 * (2 * v - 1) ** 4,
           sideZ(isFront ? -1.85 : 1.91, mix(isFront ? 0.43 : 0.354, isFront ? 0.505 : 0.429, v)),
           u,
         )
@@ -574,7 +618,7 @@ export function bodywork(b: Builder) {
       grid(trim, 24, 8, (u, v) => {
         const x = mix(
           isFront ? -1.868 : 1.927,
-          (isFront ? -1.62 : 1.677) + face * (0.017 * (v * 2 - 1) ** 2),
+          (isFront ? -1.645 : 1.677) + face * (0.02 * (v * 2 - 1) ** 4),
           u,
         )
         const y = mix(isFront ? 0.43 : 0.354, isFront ? 0.505 : 0.429, v) + 0.006 * u
@@ -585,31 +629,51 @@ export function bodywork(b: Builder) {
         grid(trim, 6, 1, (u, v) => moulding(end, u, v))
       }
       if (isFront) {
-        grid(black, 18, 8, (u, v) =>
+        const intake = (u: number, v: number) =>
           wrap(
             mix(
               0.067 + 0.012 * v + 0.011 * (2 * v - 1) ** 4,
               0.261 + 0.065 * v - 0.012 * (2 * v - 1) ** 4,
               u,
             ),
-            0.584 + 0.124 * v + 0.016 * u + 0.009 * Math.sin(u * Math.PI) * v,
+            0.571 + 0.137 * v + 0.016 * u + 0.009 * Math.sin(u * Math.PI) * v,
             0.031,
-          ),
-        )
+          )
+        grid(black, 20, 12, intake)
+        for (const edge of [0, 1]) {
+          pipe(
+            chrome,
+            0.008,
+            Array.from({ length: 20 }, (_, i) => intake(i / 19, edge)),
+          )
+          pipe(
+            chrome,
+            0.008,
+            Array.from({ length: 16 }, (_, i) => intake(edge, i / 15)),
+          )
+        }
         for (let i = 0; i < 4; i++)
           grid(i === 2 ? chrome : trim, 12, 1, (u, v) =>
             wrap(
               mix(0.075 + i * 0.004, 0.257 + 0.016 * i, u),
               0.594 + i * 0.031 + 0.012 * u + v * (i === 2 ? 0.013 : 0.006),
-              0.034,
+              0.037,
             ),
           )
-        for (const [index, mat] of [trim, smoked, lens].entries()) {
+        for (const [index, mat] of [trim, smoked, chrome].entries()) {
           grid(mat, 16, 6, (u, v) => {
             const z = 0.566 + (u - 0.5) * (0.153 - index * 0.014) * (1 - 0.13 * (2 * v - 1) ** 4)
             const y = 0.319 + (v - 0.5) * (0.093 - index * 0.013)
             const [x] = bumper(0.5 + (0.5 * z) / sideZ(-1.85, y), (y - 0.195) / (cap - 0.195))
-            return [x - 0.002 - index * 0.002, y, s * z]
+            return [
+              x -
+                0.003 -
+                index * 0.004 -
+                index * 0.006 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) +
+                (index === 2 ? 0.0007 * Math.cos(u * 35) : 0),
+              y,
+              s * z,
+            ]
           })
         }
       }
@@ -625,13 +689,13 @@ export function bodywork(b: Builder) {
       const light = (u: number, v: number, offset: number): Point => {
         const round = Math.sin(v * Math.PI) ** 0.62
         const z = isFront
-          ? mix(0.314 + 0.043 * v + 0.013 * (2 * v - 1) ** 6, 0.747 + 0.05 * round, u)
+          ? mix(0.314 + 0.043 * v + 0.013 * (2 * v - 1) ** 6, 0.745 + 0.041 * round, u)
           : mix(0.47 + 0.11 * v ** 2, 0.714 + 0.097 * round, u)
         const y = isFront
-          ? 0.582 + 0.011 * u + 0.025 * u ** 6 + v * (0.132 + 0.062 * u - 0.073 * u ** 7)
+          ? 0.568 + 0.011 * u + 0.025 * u ** 6 + v * (0.146 + 0.062 * u - 0.073 * u ** 7)
           : 0.527 + 0.036 * u ** 5 + v * (0.274 + 0.122 * Math.sin(u * 1.78))
         // Blend continuously onto the side rather than joining two separate lenses.
-        const reach = (isFront ? 0.089 : 0.103) * u ** 11 * round
+        const reach = (isFront ? 0.069 : 0.103) * u ** 11 * round
         const x = shape(z) + face * (offset + 0.008 * round - reach)
         return [x, y, s * (z + u ** 8 * (offset - 0.028))]
       }
@@ -651,31 +715,65 @@ export function bodywork(b: Builder) {
         )
       }
       if (isFront) {
-        for (const center of [0.202, 0.53]) {
-          grid(chrome, 36, 9, (u, v) => {
+        for (const center of [0.195, 0.526]) {
+          for (const [radius, mat] of [
+            [1, trim],
+            [0.91, chrome],
+            [0.77, steel],
+            [0.34, alloy],
+            [0.22, steel],
+          ] as const) {
+            const rim = Array.from({ length: 41 }, (_, i) => {
+              const angle = (i * Math.PI) / 20
+              return light(
+                center + radius * 0.16 * Math.cos(angle),
+                0.49 + radius * 0.44 * Math.sin(angle),
+                0.034 + radius ** 2 * 0.012,
+              )
+            })
+            pipe(mat, radius > 0.85 ? 0.0041 : 0.0024, rim, 42)
+          }
+          grid(chrome, 64, 12, (u, v) => {
             const a = u * Math.PI * 2
             return light(
               center + v * 0.155 * Math.cos(a),
               0.489 + v * 0.432 * Math.sin(a),
-              0.031 + 0.013 * v * v,
+              0.031 + 0.013 * v * v + 0.0032 * Math.cos(a * 8) * v + 0.005 * Math.sin(v * 8),
             )
           })
-          for (let j = 0; j < 20; j++) {
-            const a = (j * Math.PI) / 10
+          for (let j = 0; j < 12; j++) {
+            const a = (j * Math.PI) / 6
             const point = (v: number) =>
               light(center + v * 0.147 * Math.cos(a), 0.49 + v * 0.418 * Math.sin(a), 0.033 + 0.009 * v * v)
-            pipe(j % 2 ? alloy : chrome, 0.0015, [point(0.33), point(0.74), point(1)], 3)
+            pipe(j % 3 ? alloy : smoked, 0.0007, [point(0.33), point(0.74), point(1)], 3)
           }
-          oval(pale, light(center, 0.489, 0.039), [0.008, 0.017, 0.021])
+          oval(steel, light(center, 0.489, 0.044), [0.009, 0.016, 0.019])
+          oval(chrome, light(center, 0.489, 0.049), [0.008, 0.013, 0.016])
+          oval(pale, light(center, 0.528, 0.056), [0.003, 0.004, 0.008])
         }
-        grid(lens, 9, 6, (u, v) => light(0.712 + 0.28 * u, v, 0.033))
+        grid(chrome, 12, 8, (u, v) => light(0.712 + 0.28 * u, v, 0.033))
         for (let i = 1; i <= 8; i++)
-          pipe(chrome, 0.002, [
+          pipe(alloy, 0.002, [
             light(0.73 + i * 0.028, 0.05, 0.039),
             light(0.73 + i * 0.028, 0.5, 0.039),
             light(0.73 + i * 0.028, 0.96, 0.039),
           ])
-        oval(amber, light(0.834, 0.44, 0.041), [0.009, 0.014, 0.015])
+        for (const [radius, mat] of [
+          [1, steel],
+          [0.89, chrome],
+          [0.66, alloy],
+        ] as const) {
+          pipe(
+            mat,
+            0.003,
+            Array.from({ length: 33 }, (_, i) => {
+              const a = (i * Math.PI) / 16
+              return light(0.813 + radius * 0.095 * Math.cos(a), 0.47 + radius * 0.37 * Math.sin(a), 0.044)
+            }),
+          )
+        }
+        oval(amber, light(0.812, 0.46, 0.044), [0.011, 0.024, 0.015])
+        oval(pale, light(0.81, 0.55, 0.058), [0.003, 0.006, 0.01])
         grid(clear, 30, 9, (u, v) => light(u, v, 0.047))
       } else {
         grid(lens, 24, 4, (u, v) => light(0.058 + 0.88 * u, 0.58 - 0.19 * u + 0.119 * v, 0.037))

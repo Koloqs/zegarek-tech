@@ -34,7 +34,15 @@ export const profile = (x: number, pairs: number[][]) => {
   for (let i = 1; i < pairs.length; i++) {
     const [a, b] = pairs[i - 1],
       [c, d] = pairs[i]
-    if (x <= c) return mix(b, d, Math.max(0, (x - a) / (c - a)))
+    if (x <= c) {
+      // Hermite interpolation keeps highlights continuous across panel stations.
+      const [prevX, prevY] = pairs[i - 2] ?? pairs[i - 1]
+      const [nextX, nextY] = pairs[i + 1] ?? pairs[i]
+      const t = Math.max(0, (x - a) / (c - a))
+      const m = (d - prevY) / (c - prevX)
+      const n = (nextY - b) / (nextX - a)
+      return mix(b, d, t * t * (3 - 2 * t)) + (c - a) * t * (1 - t) * mix(m, -n, t)
+    }
   }
   return pairs.at(-1)![1]
 }
@@ -42,20 +50,87 @@ export const profile = (x: number, pairs: number[][]) => {
 export function paint(color: string, roughness = 0.5, metalness = 0.12) {
   return new T.MeshStandardMaterial({ color, roughness, metalness, side: T.DoubleSide })
 }
+// Intersect reflected rays with the studio's finite lighting panels. Keeping
+// them in world space gives the clearcoat parallax as the camera or doors move.
+function studioFinish(material: Material, windowPane: boolean) {
+  material.customProgramCacheKey = () => (windowPane ? 'glazing' : 'enamel')
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        'void main() {',
+        `
+      float panel(vec2 p, vec2 center, vec2 size) {
+        vec2 d = abs(p - center) - size;
+        vec2 aa = clamp(fwidth(p), vec2(0.026), vec2(0.19));
+        vec2 mask = 1.0 - smoothstep(-aa, aa, d);
+        return mask.x * mask.y;
+      }
+      void main() {
+    `,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `
+      vec3 eye = normalize(vViewPosition);
+      vec3 ray = transformDirectionByInverseViewMatrix(reflect(-eye, normal), viewMatrix);
+      vec3 point = cameraPosition - mat3(transpose(viewMatrix)) * vViewPosition;
+      vec2 roof = point.xz + ray.xz * (2.65 - point.y) / max(ray.y, 0.001);
+      float lamps = panel(roof, vec2(-0.74, -1.60), vec2(0.15, 1.39))
+                  + panel(roof, vec2(0.35, -2.91), vec2(0.55, 0.34))
+                  + panel(roof, vec2(1.95, -2.68), vec2(0.51, 0.34))
+                  + panel(roof, vec2(0.38, 1.12), vec2(1.19, 0.11));
+      vec2 wall = point.xy + ray.xy * (3.15 - abs(point.z)) / max(abs(ray.z), 0.001);
+      lamps += panel(wall, vec2(1.44, 1.79), vec2(1.52, 0.135))
+             + panel(wall, vec2(4.35, 2.38), vec2(1.12, 0.21))
+             + panel(wall, vec2(-1.74, 1.86), vec2(1.25, 0.14));
+      float fresnel = pow(1.0 - clamp(dot(eye, normal), 0.0, 1.0), 4.0);
+      ${
+        windowPane
+          ? `
+        float strip = panel(roof, vec2(-0.49, -1.99), vec2(0.78, 0.16));
+        float glint = min(1.0, 0.52 * lamps + strip);
+        outgoingLight = outgoingLight * 0.26 + vec3(0.016,0.020,0.018) + 0.09 * fresnel;
+        diffuseColor.a = min(0.97, 0.37 + 0.46 * fresnel + 0.53 * glint);
+        outgoingLight += glint * (0.66 + strip);
+      `
+          : `
+        float horizon = smoothstep(-0.55, 0.08, ray.y);
+        float bounce = smoothstep(0.14, 0.65, point.y);
+        vec3 nWorld = transformDirectionByInverseViewMatrix(normal, viewMatrix);
+        float sky = smoothstep(0.42, 0.99, nWorld.y);
+        float canopy = 0.5 + 0.5 * cos(4.2 * point.x + 1.8 * point.z);
+        outgoingLight *= (0.83 + 0.12 * bounce + 0.04 * horizon)
+                       * (1.0 - sky * (0.26 + 0.115 * canopy));
+        outgoingLight += vec3(0.047,0.045,0.042) * (1.0 - sky);
+        // Rectangular overhead lights reflected in the gently cambered bonnet.
+        lamps += sky * (panel(roof, vec2(-0.36,-1.86), vec2(0.44,0.32))
+                      + panel(roof, vec2(1.56,-1.32), vec2(0.58,0.24))
+                      + panel(roof, vec2(3.43,-3.73), vec2(0.74,0.32)));
+        outgoingLight += 0.108 * bounce * exp(-pow(abs(ray.y - 0.11) * 4.0, 2.0));
+        outgoingLight += fresnel * 0.088;
+        outgoingLight += lamps * (1.36 + fresnel);
+      `
+      }
+      #include <opaque_fragment>
+    `,
+      )
+  }
+}
+
 export function builder() {
   const parts: Part[] = []
-  const body = paint('#edece8', 0.235, 0.34),
-    trim = paint('#242426', 0.47),
+  const body = paint('#efeeed', 0.285, 0.23),
+    trim = paint('#303031', 0.39),
     black = paint('#090c10', 0.65)
-  const alloy = paint('#c2c7ca', 0.29, 0.74),
+  const alloy = paint('#e4e4e4', 0.31, 0.46),
     steel = paint('#727880', 0.39, 0.7),
-    chrome = paint('#e9eff2', 0.16, 0.85)
-  const glass = paint('#26323a', 0.12, 0.46)
+    chrome = paint('#f7f6f3', 0.106, 0.93)
+  const glass = paint('#29302d', 0.21, 0.19)
   glass.transparent = true
-  glass.opacity = 0.72
+  glass.opacity = 0.47
   glass.depthWrite = false
-  const rubber = paint('#191a1c', 0.85),
-    fabric = paint('#373b43', 0.95, 0),
+  const rubber = paint('#404040', 0.56),
+    fabric = paint('#49494a', 0.95, 0),
     amber = paint('#f9820b', 0.25)
   const red = paint('#ac0412', 0.19, 0.25),
     lens = paint('#e0ecf1', 0.2, 0.34)
@@ -99,7 +174,7 @@ export function builder() {
       r
         ? new RoundedBoxGeometry(
             ...size,
-            Math.max(...size) < 0.35 ? 1 : 2,
+            mat === body || mat === fabric ? 4 : Math.max(...size) < 0.35 ? 1 : 2,
             Math.min(r, Math.min(...size) / 2),
           )
         : new T.BoxGeometry(...size),
@@ -159,6 +234,7 @@ export function builder() {
     background: string,
     ink: string,
     horizontal = false,
+    yaw = frontFace ? -Math.PI / 2 : Math.PI / 2,
   ) {
     const canvas = document.createElement('canvas')
     canvas.width = 512
@@ -167,15 +243,16 @@ export function builder() {
     ctx.fillStyle = background
     ctx.fillRect(0, 0, 512, 128)
     ctx.fillStyle = ink
-    ctx.font = 'bold 92px Arial'
+    ctx.font = 'bold 103px Arial'
     ctx.textAlign = 'center'
-    ctx.fillText(text, 256, 98, 480)
+    ctx.fillText(text, 256, 101, 474)
     const mat = paint('#ffffff', 0.4, 0.15)
     mat.map = new T.CanvasTexture(canvas)
+    mat.map.anisotropy = 8
     mat.map.colorSpace = T.SRGBColorSpace
     const geo = new T.PlaneGeometry(size[2], size[1])
     if (horizontal) geo.rotateX(-Math.PI / 2)
-    mesh(geo, mat, p, [0, frontFace ? -Math.PI / 2 : Math.PI / 2, 0])
+    mesh(geo, mat, p, [0, yaw, 0])
   }
 
   // Batch fixed details by material within a selectable, independently moving part.
@@ -197,6 +274,7 @@ export function builder() {
       group.clear()
       for (const [mat, geometries] of batches) {
         const object = new T.Mesh(mergeGeometries(geometries), mat.clone())
+        if (mat === body || mat === glass) studioFinish(object.material, mat === glass)
         group.add(object)
       }
     }
