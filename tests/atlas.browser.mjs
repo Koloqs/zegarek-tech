@@ -35,6 +35,26 @@ async (page) => {
   )
   const total = Number(await catalog.innerText())
   check(total >= 105, 'Niepełny katalog')
+  const gallery = page.getByRole('dialog', { name: 'Studio' })
+  await click('Studio')
+  for (const [i, label] of ['Nadwozie', 'Kabina', 'Silnik', 'Podwozie'].entries()) {
+    if (i) await page.keyboard.press('ArrowRight')
+    check(await pressed(gallery.getByRole('button', { name: label, exact: true })), label)
+    const dimensions = await gallery.locator('img').evaluate(async (img) => {
+      await img.decode()
+      return [img.naturalWidth, img.naturalHeight, img.currentSrc]
+    })
+    check(
+      dimensions[0] === (i ? 2240 : 3200) && dimensions[1] === (i ? 1400 : 2000),
+      'Rozdzielczość ' + label,
+    )
+    check(
+      dimensions[2] === (await gallery.locator('a[download]').evaluate((a) => a.href)),
+      'Pobieranie ' + label,
+    )
+  }
+  await page.keyboard.press('Escape')
+  await gallery.waitFor({ state: 'hidden' })
   await page.keyboard.press('/')
   await page.locator('.search input:focus').waitFor({ timeout: 1800 })
   await page.keyboard.press('Escape')
@@ -108,6 +128,23 @@ async (page) => {
     await camera.selectOption({ label: view })
     check((await camera.inputValue()) === view, view)
   }
+  // Check visible components at the fixed 1366 × 800 test viewport. This
+  // also catches meshes attached to the wrong part during batching.
+  const inspected = []
+  for (const [view, u, v, name] of [
+    ['Kabina', 0.25, 0.585, 'Kierownica i kolumna'],
+    ['Podwozie', 0.68, 0.54, 'Zbiornik paliwa'],
+    ['Komora silnika', 0.45, 0.42, 'Pokrywa zaworów'],
+  ]) {
+    await camera.selectOption({ label: view })
+    await page.waitForTimeout(1000)
+    const box = await canvas.boundingBox()
+    await page.mouse.click(box.x + u * box.width, box.y + v * box.height)
+    const actual = await detail.innerText({ timeout: 3500 })
+    check(actual === name, view + ' — wskazano ' + actual + ', oczekiwano ' + name)
+    inspected.push(actual)
+    await click('Wstecz')
+  }
   await click('Przywróć widok')
   await click('Powiększ widok')
   await page.keyboard.press('Escape')
@@ -164,12 +201,15 @@ async (page) => {
     )
   }
   // A narrow mouse viewport alone does not exercise OrbitControls' touch handlers.
-  const context = await page.context().browser().newContext({
-    isMobile: true,
-    hasTouch: true,
-    viewport: { width: 393, height: 852 },
-    deviceScaleFactor: 1.5,
-  })
+  const context = await page
+    .context()
+    .browser()
+    .newContext({
+      isMobile: true,
+      hasTouch: true,
+      viewport: { width: 393, height: 852 },
+      deviceScaleFactor: 1.5,
+    })
   let tapped
   try {
     const mobile = await context.newPage()
@@ -177,6 +217,11 @@ async (page) => {
     const action = (name) => mobile.getByRole('button', { name, exact: true })
     await mobile.goto(page.url())
     await mobile.locator('.openDrawer').waitFor()
+    await action('Studio').tap()
+    await mobile.getByRole('dialog').getByRole('button', { name: 'Silnik', exact: true }).tap()
+    await action('Otwórz w 3D').tap()
+    check((await mobile.getByRole('combobox').inputValue()) === 'Komora silnika', 'Kamera ze studia')
+    await action('Przywróć widok').tap()
     for (const name of ['Maska', 'Drzwi', 'Bagażnik']) {
       await action(name).tap()
       check(await pressed(action(name)), 'Dotyk ' + name)
@@ -196,6 +241,23 @@ async (page) => {
   } finally {
     await context.close()
   }
+  const fallback = await page.context().newPage()
+  try {
+    await fallback.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+        return type.startsWith('webgl') ? null : original.call(this, type, ...args)
+      }
+    })
+    await fallback.goto(page.url())
+    await fallback.locator('.still button').click({ timeout: 5000 })
+    const still = fallback.getByRole('dialog', { name: 'Studio' })
+    await still.getByRole('button', { name: 'Kabina' }).click()
+    await still.locator('img').evaluate((img) => img.decode())
+    check(!(await still.getByText('Otwórz w 3D').isVisible()), 'WebGL niedostępny')
+  } finally {
+    await fallback.close()
+  }
   check(!errors.length, errors.join(', '))
-  return { total, picked, tapped, groups, views, lessons }
+  return { total, picked, tapped, inspected, groups, views, lessons }
 }

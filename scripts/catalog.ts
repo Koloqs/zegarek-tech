@@ -7,10 +7,11 @@ import { cabin } from '../src/cabin.ts'
 import { chassis } from '../src/chassis.ts'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
-export function renderCatalog() {
+export async function renderCatalog() {
   const b = builder()
   for (const assemble of [bodywork, chassis, engine, cabin]) assemble(b)
-  const { root, parts } = b.finish()
+  const { root, parts, textureReady, atlas } = b.finish()
+  if (!(await textureReady)) throw new Error('Nie udało się wczytać tekstur do miniatur.')
   const sheet = document.createElement('canvas')
   const w = 168,
     h = 112
@@ -75,6 +76,7 @@ export function renderCatalog() {
   document.body.replaceChildren(sheet)
   document.body.style.cssText = 'background:transparent;margin:0'
   sheet.style.cssText = 'display:block;width:auto;height:auto;position:static'
+  atlas.dispose()
   renderer.dispose()
   glossy.dispose()
   pmrem.dispose()

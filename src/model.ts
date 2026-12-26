@@ -88,10 +88,15 @@ function studioFinish(material: Material, windowPane: boolean) {
         windowPane
           ? `
         float strip = panel(roof, vec2(-0.49, -1.99), vec2(0.78, 0.16));
-        float glint = min(1.0, 0.52 * lamps + strip);
-        outgoingLight = outgoingLight * 0.26 + vec3(0.016,0.020,0.018) + 0.09 * fresnel;
-        diffuseColor.a = min(0.97, 0.37 + 0.46 * fresnel + 0.53 * glint);
+        float glint = min(1.0, 0.46 * lamps + strip);
+        outgoingLight = outgoingLight * 0.16 + vec3(0.016,0.020,0.018) + 0.09 * fresnel;
+        diffuseColor.a = min(0.97, 0.67 + 0.26 * fresnel + 0.53 * glint);
         outgoingLight += glint * (0.66 + strip);
+        if (abs(cameraPosition.z)<0.76 && cameraPosition.x > -0.74 &&
+            cameraPosition.x < 1.62 && cameraPosition.y < 1.41 && cameraPosition.y > 0.36) {
+          diffuseColor.a = 0.16 + 0.14*fresnel;
+          outgoingLight = vec3(0.064,0.073,0.075) + 0.03*glint;
+        }
       `
           : `
         float horizon = smoothstep(-0.55, 0.08, ray.y);
@@ -117,20 +122,106 @@ function studioFinish(material: Material, windowPane: boolean) {
   }
 }
 
-export function builder() {
+// Project in the moving part's coordinates. Curved housings and stamped
+// panels share a continuous grain even where their mesh seams meet.
+function surface(material: Material, atlas: T.Texture, tile: number) {
+  material.customProgramCacheKey = () => 'surface'
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.finishAtlas = { value: atlas }
+    shader.uniforms.grainEnabled = atlas.userData.grainEnabled
+    shader.uniforms.finishTile = {
+      value: new T.Vector4(
+        tile % 2,
+        tile < 2 ? 1 : 0,
+        [4.3, 5, 2.8, 3.2][tile],
+        [0.425, 0.438, 0.685, 0.49][tile],
+      ),
+    }
+    shader.vertexShader =
+      'varying vec3 localP, localN;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n localP = position; localN = normal;',
+      )
+    shader.fragmentShader =
+      `
+      varying vec3 localP, localN;
+      uniform sampler2D finishAtlas;
+      uniform float grainEnabled;
+      uniform vec4 finishTile;
+      float grainAt(vec2 uv) {
+        return textureGrad(finishAtlas, finishTile.xy * 0.5 + 0.009 + fract(uv)*0.482,
+          dFdx(uv)*0.482, dFdy(uv)*0.482).g;
+      }
+    ` +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `
+      #include <color_fragment>
+      vec3 weights = pow(abs(normalize(localN)), vec3(5.0));
+      vec3 coord = localP * finishTile.z;
+      float grain = dot(weights, vec3(grainAt(coord.zy),grainAt(coord.zx),grainAt(coord.xy)))
+          / max(dot(weights, vec3(1.0)), 0.0001) - finishTile.w;
+      grain *= grainEnabled * (finishTile.w > 0.60 ? 0.54 : 1.0);
+      diffuseColor.rgb *= clamp(1.0 + grain*3.4, 0.35, 1.85);
+    `,
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `
+      #include <roughnessmap_fragment>
+      roughnessFactor = clamp(roughnessFactor - grain*0.68,0.22,1.0);
+    `,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+      #include <normal_fragment_maps>
+      vec3 dxSurface = dFdx(vViewPosition);
+      vec3 dySurface = dFdy(vViewPosition);
+      normal = normalize(normal + 0.91*(dFdx(grain)*dxSurface/max(length(dxSurface),0.00001)
+                            + dFdy(grain)*dySurface/max(length(dySurface),0.00001)));
+    `,
+        )
+  }
+}
+
+export function builder(refresh?: () => void) {
+  // Loading must not block interaction, break headless geometry tests or turn
+  // parts black on a slow connection. Keep the untextured finishes on failure.
+  const atlas = new T.Texture()
+  atlas.userData.grainEnabled = { value: 0 }
+  const textureReady =
+    typeof document === 'undefined'
+      ? Promise.resolve(false)
+      : new T.ImageLoader().loadAsync(import.meta.env.BASE_URL + 'materials.jpg').then(
+          (image) => {
+            atlas.image = image
+            atlas.needsUpdate = true
+            atlas.userData.grainEnabled.value = 1
+            refresh?.()
+            return true
+          },
+          () => false,
+        )
+  const coating = paint('#666564', 0.55, 0.28)
+  const casting = paint('#aaa8a3', 0.38, 0.61)
+  const leather = paint('#2c2b2c', 0.36, 0.05)
+
   const parts: Part[] = []
   const body = paint('#efeeed', 0.285, 0.23),
     trim = paint('#303031', 0.39),
-    black = paint('#090c10', 0.65)
-  const alloy = paint('#e4e4e4', 0.31, 0.46),
-    steel = paint('#727880', 0.39, 0.7),
+    black = paint('#151617', 0.54)
+  const alloy = paint('#cececd', 0.33, 0.53),
+    steel = paint('#81817f', 0.4, 0.64),
     chrome = paint('#f7f6f3', 0.106, 0.93)
   const glass = paint('#29302d', 0.21, 0.19)
   glass.transparent = true
   glass.opacity = 0.47
   glass.depthWrite = false
   const rubber = paint('#404040', 0.56),
-    fabric = paint('#49494a', 0.95, 0),
+    fabric = paint('#464648', 0.83, 0),
     amber = paint('#f9820b', 0.25)
   const red = paint('#ac0412', 0.19, 0.25),
     lens = paint('#e0ecf1', 0.2, 0.34)
@@ -236,6 +327,11 @@ export function builder() {
     horizontal = false,
     yaw = frontFace ? -Math.PI / 2 : Math.PI / 2,
   ) {
+    const mat = paint('#ffffff', 0.4, 0.15)
+    const geo = new T.PlaneGeometry(size[2], size[1])
+    if (horizontal) geo.rotateX(-Math.PI / 2)
+    const plate = mesh(geo, mat, p, [0, yaw, 0])
+    if (typeof document === 'undefined') return plate
     const canvas = document.createElement('canvas')
     canvas.width = 512
     canvas.height = 128
@@ -246,13 +342,10 @@ export function builder() {
     ctx.font = 'bold 103px Arial'
     ctx.textAlign = 'center'
     ctx.fillText(text, 256, 101, 474)
-    const mat = paint('#ffffff', 0.4, 0.15)
     mat.map = new T.CanvasTexture(canvas)
     mat.map.anisotropy = 8
     mat.map.colorSpace = T.SRGBColorSpace
-    const geo = new T.PlaneGeometry(size[2], size[1])
-    if (horizontal) geo.rotateX(-Math.PI / 2)
-    mesh(geo, mat, p, [0, yaw, 0])
+    return plate
   }
 
   // Batch fixed details by material within a selectable, independently moving part.
@@ -275,12 +368,20 @@ export function builder() {
       for (const [mat, geometries] of batches) {
         const object = new T.Mesh(mergeGeometries(geometries), mat.clone())
         if (mat === body || mat === glass) studioFinish(object.material, mat === glass)
+        if (mat === trim || mat === black || mat === rubber || mat === leather)
+          surface(object.material, atlas, 0)
+        if (mat === fabric) surface(object.material, atlas, 1)
+        if (mat === casting || mat === steel || mat === alloy) surface(object.material, atlas, 2)
+        if (mat === coating) surface(object.material, atlas, 3)
         group.add(object)
       }
     }
-    return { root, parts }
+    return { root, parts, atlas, textureReady }
   }
   return {
+    leather,
+    coating,
+    casting,
     part,
     mesh,
     box,

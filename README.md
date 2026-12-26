@@ -2,6 +2,8 @@
 
 [zegarek.tech](https://zegarek.tech/) · React, TypeScript, Vite i Three.js. Działa w przeglądarce z WebGL 2. Scena powstaje lokalnie w przeglądarce, bez serwera aplikacji i bez pobierania modeli z zewnętrznych usług.
 
+[Studio](https://zegarek.tech/#studio) pokazuje cztery rendery z Blendera także bez WebGL. Strzałkami w lewo i w prawo można zmienić ujęcie. Kliknięcie obrazu otwiera plik w pełnej rozdzielczości. „Otwórz w 3D” ustawia odpowiadającą mu kamerę i w razie potrzeby otwiera maskę.
+
 ## Co można obejrzeć
 
 - 105 wybieralnych części i zespołów w siedmiu układach. Obrót jednym palcem, zbliżenie i przesuwanie dwoma. Mysz obsługuje przeciąganie, kółko i przesuwanie prawym przyciskiem. Po ustawieniu fokusu na modelu działają strzałki, plus, minus i R.
@@ -53,6 +55,27 @@ npx --yes --package @playwright/cli playwright-cli -s=atlas close
 Geometria znajduje się w `src/body.ts`, `src/cabin.ts`, `src/engine.ts` i `src/chassis.ts`. Wspólne konstruktory są w `src/model.ts`. Jednostką jest metr, przód wskazuje −X, góra +Y, lewa strona kierowcy +Z. Warstwa `src/viewer.ts` zarządza kamerą, animacją, wyborem i zwalnianiem zasobów. Osobna scena lekcji diesla korzysta z milimetrów.
 
 Miniatury w `public/catalog.png` powstają z geometrii aplikacji. Po zmianie geometrii uruchom `npm run dev`, otwórz adres tego serwera w Playwright CLI i wykonaj `npx --yes --package @playwright/cli playwright-cli -s=atlas run-code --filename scripts/catalog.browser.mjs`. Generator wymaga serwera deweloperskiego Vite.
+
+## Studio w Blenderze
+
+Render przedstawia tę samą geometrię co atlas. Blender Cycles dodaje miękkie oświetlenie studyjne, odbicia, materiały i oznaczenie przyjętego rozmiaru ogumienia. Tkaninę, tworzywa i metal w `public/materials.jpg` wygenerowano jako przybliżony wzór. Wyposażenie, wskazania zegarów i radia są ilustracyjne. Rozmieszczenie zespołów porównano dodatkowo z rozdziałami [FE-19, 23 i 28](https://jdmfsm.info/Auto/Japan/Nissan/Almera/N16%20Almera%20%282001-2005%29/2001%20Almera%20N16%20Service%20Manual/fe.pdf#page=19) o zbiorniku i wydechu, [SU-5 i 17](https://jdmfsm.info/Auto/Japan/Nissan/Almera/N16%20Almera%20%282001-2005%29/2001%20Almera%20N16%20Service%20Manual/su.pdf#page=5) o zawieszeniu oraz [BT-28, 29 i 58](https://jdmfsm.info/Auto/Japan/Nissan/Almera/N16%20Almera%20%282001-2005%29/2001%20Almera%20N16%20Service%20Manual/bt.pdf#page=28) o wnętrzu.
+
+Przy przygotowaniu sceny użyto [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) lokalnie. Poniższe polecenia odtwarzają rendery bez serwera MCP. Wymagają uruchomionego serwera Vite w trybie deweloperskim i Blendera w PATH. Sprawdzono na Blenderze 5.3.1. Dla każdej kamery użyj osobnego procesu. Pliki źródłowe PNG, GLB i spakowana scena główna `.blend` pozostają w lokalnym katalogu `.dream-loop`. Do witryny trafiają wyłącznie zoptymalizowane obrazy WebP.
+
+```sh
+mkdir .dream-loop
+npx --yes --package @playwright/cli playwright-cli -s=atlas open http://127.0.0.1:5173/
+npx --yes --package @playwright/cli playwright-cli -s=atlas run-code --filename scripts/export.browser.mjs
+npx --yes --package @playwright/cli playwright-cli -s=atlas close
+blender -b --factory-startup --python-exit-code 1 --python scripts/studio.py -- Almera-N16 3200 192
+blender -b --factory-startup --python-exit-code 1 --python scripts/studio.py -- Almera-cabin 2240 96
+blender -b --factory-startup --python-exit-code 1 --python scripts/studio.py -- Almera-engine 2240 96
+blender -b --factory-startup --python-exit-code 1 --python scripts/studio.py -- Almera-chassis 2240 96
+npx --yes --package sharp-cli sharp -i .dream-loop/Almera-N16.png -o public/almera-studio.webp -q 94
+npx --yes --package sharp-cli sharp -i .dream-loop/Almera-cabin.png -o public/almera-cabin.webp -q 93
+npx --yes --package sharp-cli sharp -i .dream-loop/Almera-engine.png -o public/almera-engine.webp -q 93
+npx --yes --package sharp-cli sharp -i .dream-loop/Almera-chassis.png -o public/almera-chassis.webp -q 93
+```
 
 ## Publikacja i przywracanie wersji
 

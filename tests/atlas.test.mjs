@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Vector3 } from 'three'
+import { Box3, Triangle, Vector3 } from 'three'
 import { builder, systems, front, rear } from '../src/model.ts'
 import { bodywork } from '../src/body.ts'
 import { chassis } from '../src/chassis.ts'
@@ -17,9 +17,7 @@ test('przy stałych obrotach silnika wyższy bieg zwiększa prędkość obrotow�
   for (let i = 2; i <= 5; i++) assert.ok(wheelSpeed(2000, i) > wheelSpeed(2000, i - 1))
 })
 
-// Name plates only need a canvas when rendered in a browser.
 const build = builder()
-build.badge = () => {}
 for (const assemble of [bodywork, chassis, engine, cabin]) assemble(build)
 const { parts, root } = build.finish()
 
@@ -45,7 +43,13 @@ test('rozstaw osi i wymiary gotowego nadwozia pozostają zbliżone do hatchbacka
   assert.ok(Math.abs(rear - front - 2.535) < 0.00001)
   assert.ok(Math.abs(size.x - 4.184) < 0.13)
   assert.ok(size.z >= 1.706 && size.z < 2.25)
-  assert.ok(size.y > 1.44 && size.y < 1.6)
+  // Overall scene bounds include the flexible mast above the painted roof.
+  const roof = root
+    .getObjectByName('Dach i słupki')
+    .children.find((mesh) => mesh.material.color.equals(build.body.color))
+  const height = new Box3().setFromObject(roof).max.y - new Box3().setFromObject(root).min.y
+  assert.ok(height > 1.44 && height < 1.5)
+  assert.ok(size.y - height > 0.1 && size.y - height < 0.25)
 })
 
 test('rozstaw kół hatchbacka odpowiada GI-43, a położenie osprzętu EC-499', () => {
@@ -68,6 +72,40 @@ test('rozstaw kół hatchbacka odpowiada GI-43, a położenie osprzętu EC-499',
   assert.ok(battery.z > 0 && block.z < 0)
   assert.ok(center('Przepływomierz powietrza').z > block.z)
   assert.ok(center('Świece żarowe').x < block.x)
+})
+
+function assertClear(partName, envelope) {
+  const group = parts.find((p) => p.name === partName).group
+  group.updateWorldMatrix(true, true)
+  const triangle = new Triangle()
+  for (const mesh of group.children) {
+    const { index, attributes } = mesh.geometry
+    for (let i = 0; i < index.count; i += 3) {
+      triangle.setFromAttributeAndIndices(
+        attributes.position,
+        index.getX(i),
+        index.getX(i + 1),
+        index.getX(i + 2),
+      )
+      triangle.a.applyMatrix4(mesh.matrixWorld)
+      triangle.b.applyMatrix4(mesh.matrixWorld)
+      triangle.c.applyMatrix4(mesh.matrixWorld)
+      assert.equal(envelope.intersectsTriangle(triangle), false, 'Kolizja części ' + partName)
+    }
+  }
+}
+
+test('wydech omija zbiornik i jego osłonę w złożonym aucie', () => {
+  const tank = parts.find((p) => p.name === 'Zbiornik paliwa').group
+  assertClear('Rura wydechowa i tłumiki', new Box3().setFromObject(tank, true))
+})
+
+test('tunel w podłodze pozostawia przestrzeń na tłumik środkowy', () => {
+  const silencer = new Box3().setFromCenterAndSize(
+    new Vector3(0.021, 0.17, 0),
+    new Vector3(0.421, 0.13, 0.13),
+  )
+  assertClear('Podłoga i przegroda', silencer)
 })
 
 test('ruchome panele otwierają się na zewnątrz i wracają do położenia wyjściowego', () => {

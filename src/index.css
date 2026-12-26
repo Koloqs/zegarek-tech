@@ -292,7 +292,7 @@ h2 {
 }
 .chosen,
 .chosen:hover,
-button[aria-pressed='true']:not(.rail button) {
+button[aria-pressed='true']:not(.rail button, .frames button) {
   background: #fcece6;
   color: #bd3212;
 }
@@ -402,6 +402,37 @@ canvas:active {
   position: absolute;
   inset: 45% 10% auto;
   text-align: center;
+}
+.still {
+  align-items: center;
+  justify-content: safe center;
+  text-align: center;
+  padding: 22px;
+  overflow: auto;
+  gap: 20px;
+}
+.still h1 {
+  font-size: clamp(23px, 3vw, 40px);
+}
+.still button:has(img) {
+  display: grid;
+  flex-shrink: 0;
+  gap: 14px;
+}
+.still img {
+  width: min(86vw, 90vh);
+  border-radius: 14px;
+}
+.still span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.still p {
+  font-size: 14px;
+  color: var(--muted);
+  max-width: 45ch;
 }
 .title {
   position: absolute;
@@ -1182,6 +1213,22 @@ dialog::backdrop {
     top: 14px;
   }
 }
+@media (max-width: 700px) and (min-height: 541px) {
+  .studio.inside .rail {
+    top: 24px;
+    left: 14px;
+    right: auto;
+    transform: none;
+    flex-direction: row;
+  }
+  .studio.inside .rail > div {
+    display: flex;
+  }
+  .studio.inside .rail button {
+    width: 42px;
+    height: 40px;
+  }
+}
 @media (max-width: 980px) {
   .search input {
     font-size: 16px;
@@ -1285,5 +1332,208 @@ dialog::backdrop {
     padding: 0 10px;
     min-height: 36px;
     font-size: 12px;
+  }
+}
+
+/* Studio uses the native dialog for focus confinement and Escape. */
+.gallery {
+  background: #1b1b1a;
+  color: #fafaf7;
+  width: min(94vw, 1280px, calc((94dvh - 174px) * 1.6));
+  min-width: min(94vw, 580px);
+  max-height: 96dvh;
+  border-radius: 16px;
+  overscroll-behavior: contain;
+}
+.gallery::backdrop {
+  background: #111315cf;
+}
+.gallery .dialogBody {
+  padding: 0;
+}
+.gallery header,
+.gallery footer {
+  background: #1b1b1a;
+  padding: 8px 14px 8px 22px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+}
+.gallery header h2 {
+  font-size: 17px;
+  letter-spacing: -0.03em;
+  margin-right: auto;
+}
+.gallery a {
+  margin: 0;
+  color: inherit;
+  min-height: 40px;
+  justify-content: center;
+}
+.gallery header a {
+  width: 40px;
+}
+.gallery .print {
+  position: relative;
+  cursor: zoom-in;
+  background: #353637;
+}
+.print img {
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  max-height: calc(96dvh - 176px);
+}
+.print svg {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 38px;
+  height: 38px;
+  padding: 10px;
+  background: #17191996;
+  border-radius: 50%;
+}
+.frames {
+  display: flex;
+  padding: 0 12px;
+  justify-content: center;
+  border-bottom: 1px solid #ffffff24;
+  gap: clamp(0px, 2vw, 26px);
+}
+.frames button {
+  color: #b5b5b1;
+  border-radius: 0;
+  padding: 0 7px;
+  height: 48px;
+  font-size: 14px;
+}
+.frames button[aria-pressed='true'] {
+  box-shadow: inset 0 -3px var(--accent);
+  color: white;
+}
+.gallery footer {
+  justify-content: space-between;
+  min-height: 66px;
+  font-size: 13px;
+}
+.gallery footer small {
+  display: block;
+  color: #b5b5b1;
+  margin-top: 2px;
+}
+.gallery footer button {
+  color: var(--ink);
+  background: var(--paper);
+  padding: 0 15px;
+}
+.gallery footer button:hover {
+  background: #e2e1de;
+}
+.gallery header button:hover,
+.gallery header a:hover,
+.frames button:hover {
+  color: white;
+  background: #ffffff14;
+}
+@media (min-width: 701px) and (max-width: 920px) {
+  .links span {
+    display: none;
+  }
+  .links {
+    gap: 4px;
+  }
+  .toolbar nav {
+    left: 54%;
+    font-size: 13px;
+  }
+}
+@media (max-width: 470px) {
+  .toolbar nav svg {
+    display: none;
+  }
+  .toolbar nav button {
+    padding: 0 6px;
+  }
+  .gallery header,
+  .gallery footer {
+    padding: 6px 9px 6px 13px;
+  }
+  .frames {
+    gap: 0;
+    justify-content: space-evenly;
+    padding: 0 3px;
+  }
+  .frames button {
+    font-size: 12px;
+    padding: 0 4px;
+  }
+  .gallery footer {
+    font-size: 12px;
+  }
+  .gallery footer button {
+    padding: 0 9px;
+    gap: 6px;
+  }
+  .print svg {
+    right: 6px;
+    bottom: 6px;
+    width: 30px;
+    height: 30px;
+    padding: 8px;
+  }
+}
+@media (max-width: 359px) {
+  .brand img {
+    display: none;
+  }
+}
+@media (max-height: 490px) and (orientation: landscape) {
+  .gallery {
+    min-width: 0;
+    width: min(96vw, calc(135dvh + 155px));
+  }
+  .gallery .dialogBody {
+    display: grid;
+    grid-template-columns: 1fr 155px;
+    grid-template-rows: auto 1fr auto;
+  }
+  .gallery header {
+    position: static;
+    padding: 0 6px;
+  }
+  .gallery header h2 {
+    font-size: 12px;
+  }
+  .gallery .print {
+    grid-column: 1;
+    grid-row: 1/4;
+  }
+  .print img {
+    max-height: 94dvh;
+  }
+  .frames {
+    flex-direction: column;
+    gap: 0;
+    border-bottom: none;
+    justify-content: center;
+  }
+  .frames button {
+    height: 35px;
+    min-height: 32px;
+    font-size: 12px;
+  }
+  .frames button[aria-pressed='true'] {
+    box-shadow: inset 3px 0 var(--accent);
+  }
+  .gallery footer {
+    flex-direction: column;
+    gap: 6px;
+    text-align: center;
+    padding: 5px;
+    font-size: 11px;
+  }
+  .gallery footer small {
+    display: none;
   }
 }

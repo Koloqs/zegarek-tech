@@ -1,3 +1,4 @@
+import { contactLighting } from './contactLighting.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { builder, type Part, type System } from './model.ts'
@@ -7,14 +8,14 @@ import { engine } from './engine.ts'
 import { cabin } from './cabin.ts'
 
 export const views = {
-  Perspektywa: [-8.1, 2.24, 7.68],
+  Perspektywa: [-7.6, 2.37, 8.22],
   Przód: [-8, 0.55, 0],
   Bok: [0, 0.58, 8],
   Tył: [8, 0.57, 0],
   'Z góry': [0, 8, 0.01],
   Podwozie: [0, -8, 0.01],
   Kabina: [3, 0.88, -0.2],
-  'Komora silnika': [-2.8, 4, 0.27],
+  'Komora silnika': [-3.85, 4, 0.045],
 }
 export type View = keyof typeof views
 export type Settings = {
@@ -116,15 +117,24 @@ export function viewer(
   key.position.set(-4, 7, 3)
   const rim = new T.DirectionalLight('#f4f6ff', 0.63)
   rim.position.set(1, 3, -4)
+  const inspection = new T.PointLight('#fff8ef', 0, 3, 1.6)
+  scene.add(inspection)
   const shadow = contact()
   scene.add(key, rim, new T.HemisphereLight('#fff', '#a1a0a0', 0.42), shadow)
-  const build = builder()
+  const fill = new T.DirectionalLight('#fff8ee', 0.97)
+  fill.position.set(-1, -4, 1)
+  scene.add(fill)
+  let disposed = false
+  const build = builder(() => {
+    if (!disposed) request()
+  })
   bodywork(build)
   chassis(build)
   engine(build)
   cabin(build)
-  const { root, parts } = build.finish()
+  const { root, parts, atlas } = build.finish()
   scene.add(root)
+  const contacts = contactLighting(renderer, camera, scene)
   const original = new Map(parts.map((p) => [p, new T.Box3().setFromObject(p.group)]))
   // Measure each panel at the far end of its hinge travel once. A closed
   // hatch fits on a phone even when the raised one crosses the viewport.
@@ -160,6 +170,8 @@ export function viewer(
   const defaultCenter = new T.Vector3(-0.105, 0.643, 0)
   let currentView: View = 'Perspektywa'
   let manualCamera = false
+  let navigating = false
+  let settleTimer = 0
   const target = defaultCenter.clone(),
     destination = new T.Vector3()
   let moving = false,
@@ -215,6 +227,20 @@ export function viewer(
     }
     shadow.visible = !settings.system && !settings.isolated && !settings.xray && camera.position.y > 0.01
     shadow.material.opacity = 1 - settings.spread
+    const cabinView = currentView === 'Kabina'
+    inspection.position.set(cabinView ? -0.02 : -1.6, cabinView ? 1.31 : 1.65, 0.18)
+    inspection.intensity = cabinView ? 0.63 : currentView === 'Komora silnika' ? 0.68 : 0
+    const underside = currentView === 'Podwozie'
+    scene.environmentIntensity = cabinView
+      ? 0.48
+      : currentView === 'Komora silnika'
+        ? 0.61
+        : underside
+          ? 0.67
+          : 0.83
+    fill.position.set(-1, -4, underside ? 3.4 : 1)
+    fill.intensity = underside ? 2 : cabinView ? 0.12 : 0.49
+    contacts.prepare(!settings.xray && !moving && !animating && !spinning && !navigating)
     renderer.render(scene, camera)
     if (animating || moving || spinning) request()
   }
@@ -263,16 +289,18 @@ export function viewer(
     const direction = view ? new T.Vector3(...views[view]) : camera.position.clone().sub(control.target)
     currentView = view ?? 'Perspektywa'
     if (view === 'Kabina') {
-      target.set(-0.55, 0.61, 0.189)
-      destination.set(0.194, 1.068, 0.235)
-      camera.fov = camera.aspect < 0.86 ? 94 : 79
+      const portrait = camera.aspect < 0.86
+      target.set(-0.55, 0.513, portrait ? 0.269 : 0.144)
+      destination.set(0.199, 0.949, 0.274)
+      // Maintain enough horizontal coverage for the steering wheel on phones.
+      camera.fov = portrait ? Math.min(115, T.MathUtils.radToDeg(2 * Math.atan(0.81 / camera.aspect))) : 72
     } else if (view === 'Komora silnika') {
-      target.set(-1.39, 0.68, 0)
+      target.set(-1.426, 0.68, 0)
       destination
         .copy(target)
         .addScaledVector(
           direction.normalize(),
-          Math.max(3.41, (canvas.clientWidth > 700 ? 4.97 : 4.59) / camera.aspect),
+          Math.max(4.09, (canvas.clientWidth > 700 ? 5.45 : 4.9) / camera.aspect),
         )
       camera.fov = 26
     } else {
@@ -292,7 +320,10 @@ export function viewer(
           (1 + 0.43 * settings.spread)
       if (view === 'Z góry' || view === 'Podwozie')
         radius =
-          Math.max(1.49, (canvas.clientWidth < 700 ? 2.57 : 2.79) / camera.aspect) *
+          Math.max(
+            1.49,
+            (view === 'Podwozie' ? 2.44 : canvas.clientWidth < 700 ? 2.57 : 2.79) / camera.aspect,
+          ) *
           (1 + 0.7 * settings.spread)
       if (view === 'Przód' || view === 'Tył')
         radius = Math.max(1.57, 1.83 / camera.aspect) * (1 + 0.65 * settings.spread)
@@ -328,8 +359,19 @@ export function viewer(
   resize()
   control.addEventListener('change', request)
   control.addEventListener('start', () => {
+    clearTimeout(settleTimer)
+    navigating = true
     manualCamera = true
     moving = false
+  })
+  // OrbitControls sends start/end on every wheel tick. Restore the extra
+  // depth pass only once after the gesture, including pinch and drag.
+  control.addEventListener('end', () => {
+    clearTimeout(settleTimer)
+    settleTimer = window.setTimeout(() => {
+      navigating = false
+      request()
+    }, 100)
   })
   const start = new T.Vector2()
   function hit(e: PointerEvent) {
@@ -420,6 +462,7 @@ export function viewer(
     control.update()
   }
   function dispose() {
+    clearTimeout(settleTimer)
     hideLabel()
     control.removeEventListener('change', hideLabel)
     canvas.removeEventListener('pointermove', hover)
@@ -439,6 +482,9 @@ export function viewer(
         obj.material.dispose()
       }
     })
+    disposed = true
+    contacts.dispose()
+    atlas.dispose()
     env.dispose()
     renderer.dispose()
   }

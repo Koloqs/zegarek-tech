@@ -220,6 +220,16 @@ export function chassis(b: Builder) {
           'su',
           [-0.27, -0.34, s * 0.29],
         )
+        for (const [offset, z] of [
+          [-0.16, 0.32],
+          [0.23, 0.33],
+          [0, 0.61],
+        ]) {
+          const h = offset > 0 ? 0.213 : 0.23
+          cylinder(trim, [x + offset, h, z * s], 0.044, 0.056)
+          cylinder(steel, [x + offset, h - 0.031, z * s], 0.024, 0.008)
+          cylinder(alloy, [x + offset, h - 0.042, z * s], 0.013, 0.018, 'y', 6)
+        }
         pipe(steel, 0.026, [
           [x - 0.16, 0.232, 0.32 * s],
           [x, 0.229, 0.62 * s],
@@ -263,6 +273,11 @@ export function chassis(b: Builder) {
     [rear - 0.07, 0.33, 0.52],
   ])
   for (const s of sides) {
+    for (const z of [0.48, 0.563]) {
+      box(trim, [rear, 0.265, z * s], [0.141, 0.054, 0.046], 0.018)
+      cylinder(steel, [rear, 0.235, z * s], 0.021, 0.012)
+      cylinder(alloy, [rear, 0.225, z * s], 0.011, 0.014, 'y', 6)
+    }
     cylinder(trim, [rear - 0.52, 0.238, s * 0.535], 0.054, 0.102, 'z')
     cylinder(steel, [rear - 0.52, 0.238, s * 0.535], 0.032, 0.107, 'z', 6)
     box(steel, [rear - 0.316, 0.259, 0.535 * s], [0.388, 0.036, 0.088], 0.012, [0, 0, 0.098])
@@ -293,7 +308,40 @@ export function chassis(b: Builder) {
     'su',
     [-0.53, -0.42, 0],
   )
-  box(steel, [-1.09, 0.216, 0], [0.24, 0.063, 0.87], 0.03)
+  box(trim, [-0.982, 0.211, 0], [0.122, 0.078, 0.879], 0.028)
+  for (const s of sides) {
+    // Pressed flanges connecting the control arm bushings to the crossmember.
+    for (const y of [0.173, 0.216]) {
+      b.grid(trim, 36, 6, (u, v) => {
+        const x = -1.717 + 0.766 * u
+        const center = 0.525 - 0.183 * u + 0.03 * Math.sin(3 * u)
+        const width = 0.048 + 0.055 * u ** 3 + 0.023 * Math.cos(8 * u) ** 4
+        return [x, y - 0.007 * (2 * v - 1) ** 6, s * (center + width * (2 * v - 1))]
+      })
+    }
+    for (let i = 0; i < 7; i++) {
+      const x = -1.65 + 0.09 * i
+      const z = (0.512 - 0.021 * i) * s
+      cylinder(black, [x, 0.167, z], 0.012, 0.006, 'y', 12)
+      ring(steel, [x, 0.166, z], 0.012, 0.0016, 'y')
+    }
+    pipe(trim, 0.043, [
+      [-0.97, 0.212, 0.33 * s],
+      [-1.156, 0.209, 0.423 * s],
+      [-1.53, 0.206, 0.477 * s],
+      [-1.71, 0.221, 0.549 * s],
+    ])
+    for (const [x, z] of [
+      [-1.04, 0.36],
+      [-1.16, 0.425],
+      [-1.525, 0.477],
+    ]) {
+      cylinder(steel, [x, 0.196, z * s], 0.037, 0.069)
+      cylinder(black, [x, 0.161, z * s], 0.025, 0.008)
+      cylinder(b.casting, [x, 0.152, z * s], 0.016, 0.012, 'y', 6)
+    }
+    for (let i = 0; i < 4; i++) cylinder(black, [-0.985, 0.171, s * (0.09 + i * 0.069)], 0.014, 0.005)
+  }
   for (const s of sides) box(trim, [-1.17, 0.23, s * 0.337], [0.73, 0.074, 0.071])
   part(
     'Hamulce',

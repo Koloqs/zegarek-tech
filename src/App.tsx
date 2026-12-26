@@ -4,6 +4,8 @@ import {
   ArrowUpRight,
   Pause,
   Camera,
+  Images,
+  Download,
   Check,
   Rotate3D,
   BookOpen,
@@ -87,19 +89,52 @@ function confidence(part: Viewer['parts'][number]) {
     return 'Niska · układ schematyczny, bez dokładnej trasy lub wymiarów.'
   return 'Średnia · funkcja według dokumentacji N16, geometria i położenie przybliżone.'
 }
-type DialogName = 'Źródła i założenia' | 'Sterowanie' | 'Jak to działa'
+const frames = [
+  {
+    id: 'studio',
+    label: 'Nadwozie',
+    view: 'Perspektywa',
+    alt: 'Biała Almera N16 widziana od przodu i od strony kierowcy',
+  },
+  {
+    id: 'cabin',
+    label: 'Kabina',
+    view: 'Kabina',
+    alt: 'Kokpit z kierownicą po lewej, analogowymi zegarami i ręczną skrzynią',
+  },
+  {
+    id: 'engine',
+    label: 'Silnik',
+    view: 'Komora silnika',
+    alt: 'Otwarta komora silnika 2.2 Di z widocznym dolotem i akumulatorem',
+  },
+  {
+    id: 'chassis',
+    label: 'Podwozie',
+    view: 'Podwozie',
+    alt: 'Widok od spodu na zawieszenie, osłonę termiczną, wydech i zbiornik paliwa',
+  },
+] as const
+
+type DialogName = 'Źródła i założenia' | 'Sterowanie' | 'Jak to działa' | 'Studio'
 function Dialog({
   name,
   close,
   show,
   topic,
+  inspect,
 }: {
+  inspect?: (view: View) => void
   name: DialogName
   topic: number
   close: () => void
   show: (s: string) => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const [index, setIndex] = useState(0)
+  const frame = frames[index]
+  const image = './almera-' + frame.id + '.webp'
+  const studio = name === 'Studio'
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
@@ -108,6 +143,14 @@ function Dialog({
   return (
     <dialog
       aria-label={name}
+      className={studio ? 'gallery' : undefined}
+      onKeyDown={(e) => {
+        if (!studio || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return
+        e.preventDefault()
+        const next = (index + (e.key === 'ArrowRight' ? 1 : -1) + frames.length) % frames.length
+        setIndex(next)
+        ref.current?.querySelectorAll<HTMLButtonElement>('.frames button')[next].focus()
+      }}
       ref={ref}
       onCancel={close}
       onClick={(e) => {
@@ -116,12 +159,55 @@ function Dialog({
     >
       <div className="dialogBody">
         <header>
-          <h2>{name}</h2>
+          <h2>{studio ? 'Nissan Almera N16' : name}</h2>
+          {studio && (
+            <a href={image} download aria-label="Pobierz render" title="Pobierz render">
+              <Download />
+            </a>
+          )}
           <button aria-label="Zamknij" onClick={close}>
             <X />
           </button>
         </header>
-        {name === 'Jak to działa' ? (
+        {studio ? (
+          <>
+            <a
+              className="print"
+              href={image}
+              target="_blank"
+              rel="noreferrer"
+              title="Otwórz w pełnej rozdzielczości"
+            >
+              <img
+                key={image}
+                src={image}
+                alt={frame.alt}
+                width={index ? 2240 : 3200}
+                height={index ? 1400 : 2000}
+              />
+              <Maximize />
+            </a>
+            <div className="frames" role="group" aria-label="Ujęcia studyjne">
+              {frames.map(({ id, label }, i) => (
+                <button key={id} aria-pressed={i === index} onClick={() => setIndex(i)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <footer>
+              <span aria-live="polite">
+                Render 3D · {index ? '2240 × 1400' : '3200 × 2000'}
+                <small>Rekonstrukcja przybliżona</small>
+              </span>
+              {inspect && (
+                <button onClick={() => inspect(frame.view)}>
+                  <Box />
+                  Otwórz w 3D
+                </button>
+              )}
+            </footer>
+          </>
+        ) : name === 'Jak to działa' ? (
           <Lessons show={show} initialTopic={topic} />
         ) : name === 'Sterowanie' ? (
           <>
@@ -222,7 +308,19 @@ export default function App() {
   const [settings, set] = useState(initial)
   const [query, search] = useState('')
   const [topic, setTopic] = useState(0)
-  const [modal, dialog] = useState<DialogName | null>(null)
+  const [modal, dialog] = useState<DialogName | null>(() => (location.hash === '#studio' ? 'Studio' : null))
+  function closeDialog() {
+    if (location.hash === '#studio') history.replaceState(null, '', location.pathname + location.search)
+    dialog(null)
+  }
+  useEffect(() => {
+    function onHash() {
+      if (location.hash === '#studio') dialog('Studio')
+      else dialog((current) => (current === 'Studio' ? null : current))
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
   const [drawer, openDrawer] = useState(false)
   const [full, expand] = useState(false)
   const [view, setView] = useState<View>('Perspektywa')
@@ -327,6 +425,20 @@ export default function App() {
     } else if (query) search('')
     else choose(null)
   }
+  if (failed)
+    return (
+      <main className="still">
+        <h1>Nissan Almera N16</h1>
+        <button onClick={() => dialog('Studio')}>
+          <img src="./almera-studio.webp" alt={frames[0].alt} />
+          <span>
+            <Images /> Obejrzyj rendery w Studio
+          </span>
+        </button>
+        <p>Nie udało się uruchomić modelu 3D. Sprawdź obsługę WebGL 2 i akcelerację sprzętową.</p>
+        {modal === 'Studio' && <Dialog name="Studio" close={closeDialog} topic={topic} show={browse} />}
+      </main>
+    )
   const sidebar = (
     <aside className={drawer ? 'shown' : ''}>
       <div className="catalog">
@@ -502,6 +614,16 @@ export default function App() {
             Model 3D
           </button>
           <button
+            aria-haspopup="dialog"
+            onClick={() => {
+              history.replaceState(null, '', '#studio')
+              dialog('Studio')
+            }}
+          >
+            <Images />
+            Studio
+          </button>
+          <button
             onClick={() => {
               setTopic(0)
               dialog('Jak to działa')
@@ -549,13 +671,7 @@ export default function App() {
             }}
           />
           <span ref={hoverLabel} className="partHint" aria-hidden="true" hidden />
-          {(!parts.length || failed) && (
-            <div className="loading">
-              {failed
-                ? 'Do wyświetlenia auta potrzebny jest WebGL 2. Włącz akcelerację sprzętową i odśwież stronę.'
-                : 'Przygotowuję model 3D…'}
-            </div>
-          )}
+          {!parts.length && <div className="loading">Przygotowuję model 3D…</div>}
           <div className="title">
             <div>
               <h1>{isolated || xray ? selected : system || 'Nissan Almera'}</h1>
@@ -663,7 +779,19 @@ export default function App() {
           <ChevronRight />
         </button>
       </section>
-      {modal && <Dialog topic={topic} name={modal} close={() => dialog(null)} show={browse} />}
+      {modal && (
+        <Dialog
+          topic={topic}
+          name={modal}
+          close={closeDialog}
+          show={browse}
+          inspect={(v) => {
+            closeDialog()
+            choose(null)
+            angle(v)
+          }}
+        />
+      )}
     </main>
   )
 }
