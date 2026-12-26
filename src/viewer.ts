@@ -1,14 +1,14 @@
 import { contactLighting } from './contactLighting.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { builder, type Part, type System } from './model.ts'
+import { builder, front, rear, type Part, type System } from './model.ts'
 import { bodywork } from './body.ts'
 import { chassis } from './chassis.ts'
 import { engine } from './engine.ts'
 import { cabin } from './cabin.ts'
 
 export const views = {
-  Perspektywa: [-7.6, 2.37, 8.22],
+  Perspektywa: [-7.74, 2.09, 8.12],
   Przód: [-8, 0.55, 0],
   Bok: [0, 0.58, 8],
   Tył: [8, 0.57, 0],
@@ -33,11 +33,15 @@ function environment() {
     for (let x = 0; x < 512; x++) {
       const t = y / 256,
         u = x / 512
-      let l = t < 0.44 ? 0.21 : t < 0.53 ? 0.028 : t < 0.68 ? 0.48 : 0.87
-      if (t > 0.591 && t < 0.67 && u % 0.31 < 0.274) l = 2.32
-      if (t > 0.76 && t < 0.92 && u < 0.52) l = 1.38
-      if (t > 0.21 && t < 0.37 && u % 0.125 < 0.038) l = 0.77
-      if (t > 0.36 && t < 0.56 && u % 0.25 < 0.022) l = 2.8
+      // A soft horizon, large luminous ceiling and narrow kicker lights.
+      const band = (centre: number, spread: number) => Math.exp(-(((t - centre) / spread) ** 2))
+      const strip = Math.cos(8 * Math.PI * u) ** 16
+      const l =
+        0.14 +
+        0.25 * band(0.31, 0.126) +
+        0.73 * band(0.83, 0.245) +
+        1.88 * band(0.651, 0.054) * (0.56 + 0.44 * Math.cos(3 * Math.PI * u) ** 2) +
+        strip * (2.45 * band(0.482, 0.069) + 1.16 * band(0.315, 0.045))
       data.set([l, l * 0.994, l * 0.989, 1], (y * 512 + x) * 4)
     }
   const map = new T.DataTexture(data, 512, 256, T.RGBAFormat, T.FloatType)
@@ -54,28 +58,29 @@ function contact() {
   canvas.width = 512 + 2 * padding
   canvas.height = 256 + 2 * padding
   const ctx = canvas.getContext('2d')!
-  ctx.translate(padding, padding)
-  // The footprint narrows beneath the overhangs and fades into the floor.
-  ctx.fillStyle = '#09090a'
-  for (const [blur, alpha, inset] of [
-    [24, 0.68, 34],
-    [14, 0.86, 51],
-    [7, 0.96, 69],
-  ]) {
-    ctx.filter = 'blur(' + blur + 'px)'
-    ctx.globalAlpha = alpha
-    ctx.beginPath()
-    ctx.roundRect(inset, 41 + inset * 0.22, 512 - inset * 2, 174 - inset * 0.44, 58)
-    ctx.fill()
-  }
-  ctx.globalAlpha = 0.98
-  for (const x of [137, 386])
-    for (const y of [56, 200]) {
-      ctx.filter = 'blur(6px)'
-      ctx.fillRect(x - 25, y - 12, 50, 24)
-      ctx.filter = 'blur(2px)'
-      ctx.fillRect(x - 14, y - 9, 28, 18)
+  // Evaluate the penumbra as a continuous distance field. The wheel
+  // contact points are tied to the same metric coordinates as the axles.
+  const pixels = ctx.createImageData(canvas.width, canvas.height)
+  for (let j = 0; j < canvas.height; j++)
+    for (let i = 0; i < canvas.width; i++) {
+      const x = (i - canvas.width / 2) * scale,
+        z = Math.abs((j - canvas.height / 2) * scale)
+      const dx = Math.abs(x) - 1.51,
+        dz = z - 0.392
+      const radius = Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0)
+      const spread = Math.max(0, radius - 0.071)
+      const base = 0.53 * Math.exp(-5.4 * spread ** 2) + 0.39 * Math.exp(-24 * spread ** 2)
+      const axle = x < 0 ? front : rear
+      const contactZ = x < 0 ? 0.735 : 0.7275
+      const tire = Math.exp(-((x - axle) ** 2 / 0.033 + (z - contactZ) ** 2 / 0.012))
+      const contact = Math.exp(-((x - axle) ** 2 / 0.008 + (z - contactZ) ** 2 / 0.005))
+      const offset = (j * canvas.width + i) * 4
+      pixels.data[offset] = 8
+      pixels.data[offset + 1] = 9
+      pixels.data[offset + 2] = 9
+      pixels.data[offset + 3] = 255 * (1 - (1 - base) * (1 - 0.9 * tire) * (1 - contact))
     }
+  ctx.putImageData(pixels, 0, 0)
   const plane = new T.Mesh(
     new T.PlaneGeometry(canvas.width * scale, canvas.height * scale),
     new T.MeshBasicMaterial({

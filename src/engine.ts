@@ -803,7 +803,8 @@ export function engine(b: Builder) {
       [1.16, 0.318, 0.359],
       [1.324, 0.395, 0.36],
       [1.677, 0.224, 0.36],
-      [2.12, 0.212, 0.38],
+      [1.931, 0.19, 0.376],
+      [2.035, 0.152, 0.38],
     ],
     120,
   )
@@ -830,8 +831,8 @@ export function engine(b: Builder) {
   for (const s of sides) box(alloy, [1.768 + s * 0.144, 0.223, 0.365], [0.02, 0.16, 0.352])
   ring(chrome, [0.184, 0.17, 0], 0.065, 0.005, 'x')
   ring(chrome, [-0.144, 0.17, 0], 0.065, 0.005, 'x')
-  cylinder(chrome, [2.059, 0.212, 0.38], 0.038, 0.143, 'x')
-  cylinder(black, [2.134, 0.212, 0.38], 0.032, 0.006, 'x')
+  cylinder(steel, [2.008, 0.158, 0.38], 0.032, 0.094, 'x').rotation.z = 1.3
+  cylinder(black, [2.055, 0.145, 0.38], 0.027, 0.004, 'x').rotation.z = 1.3
   part(
     'Paliwo i wydech',
     'Zbiornik paliwa',

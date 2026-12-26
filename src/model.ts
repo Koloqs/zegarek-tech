@@ -60,10 +60,10 @@ function studioFinish(material: Material, windowPane: boolean) {
         'void main() {',
         `
       float panel(vec2 p, vec2 center, vec2 size) {
-        vec2 d = abs(p - center) - size;
-        vec2 aa = clamp(fwidth(p), vec2(0.026), vec2(0.19));
-        vec2 mask = 1.0 - smoothstep(-aa, aa, d);
-        return mask.x * mask.y;
+        // Penumbra follows the light size and stays soft when zoomed.
+        vec2 d = abs((p-center)/size);
+        vec2 mask = 1.0-smoothstep(vec2(0.27),vec2(1.34),d);
+        return mask.x*mask.y;
       }
       void main() {
     `,
@@ -75,23 +75,20 @@ function studioFinish(material: Material, windowPane: boolean) {
       vec3 ray = transformDirectionByInverseViewMatrix(reflect(-eye, normal), viewMatrix);
       vec3 point = cameraPosition - mat3(transpose(viewMatrix)) * vViewPosition;
       vec2 roof = point.xz + ray.xz * (2.65 - point.y) / max(ray.y, 0.001);
-      float lamps = panel(roof, vec2(-0.74, -1.60), vec2(0.15, 1.39))
-                  + panel(roof, vec2(0.35, -2.91), vec2(0.55, 0.34))
-                  + panel(roof, vec2(1.95, -2.68), vec2(0.51, 0.34))
-                  + panel(roof, vec2(0.38, 1.12), vec2(1.19, 0.11));
+      float lamps = panel(roof,vec2(.55,1.3),vec2(3.2,.48))
+                  + .72 * panel(roof,vec2(-1.28,-2.36),vec2(2.6,.68));
       vec2 wall = point.xy + ray.xy * (3.15 - abs(point.z)) / max(abs(ray.z), 0.001);
-      lamps += panel(wall, vec2(1.44, 1.79), vec2(1.52, 0.135))
-             + panel(wall, vec2(4.35, 2.38), vec2(1.12, 0.21))
-             + panel(wall, vec2(-1.74, 1.86), vec2(1.25, 0.14));
+      lamps += panel(wall,vec2(2.1,2.38),vec2(4.5,.51))
+             + .57 * panel(wall,vec2(-2.2,1.58),vec2(2.1,.28));
       float fresnel = pow(1.0 - clamp(dot(eye, normal), 0.0, 1.0), 4.0);
       ${
         windowPane
           ? `
-        float strip = panel(roof, vec2(-0.49, -1.99), vec2(0.78, 0.16));
-        float glint = min(1.0, 0.46 * lamps + strip);
-        outgoingLight = outgoingLight * 0.16 + vec3(0.016,0.020,0.018) + 0.09 * fresnel;
-        diffuseColor.a = min(0.97, 0.67 + 0.26 * fresnel + 0.53 * glint);
-        outgoingLight += glint * (0.66 + strip);
+        float glint = min(1.0,lamps);
+        float sky = smoothstep(-.07,.83,ray.y);
+        outgoingLight = min(outgoingLight*.055,vec3(.055)) + vec3(.009,.015,.017) + (.025+.045*sky)*fresnel;
+        diffuseColor.a = min(.91,.62+.235*fresnel+.095*sky);
+        outgoingLight += vec3(.85,.92,1.)*(.105*glint+.06*sky*sky);
         if (abs(cameraPosition.z)<0.76 && cameraPosition.x > -0.74 &&
             cameraPosition.x < 1.62 && cameraPosition.y < 1.41 && cameraPosition.y > 0.36) {
           diffuseColor.a = 0.16 + 0.14*fresnel;
@@ -103,17 +100,11 @@ function studioFinish(material: Material, windowPane: boolean) {
         float bounce = smoothstep(0.14, 0.65, point.y);
         vec3 nWorld = transformDirectionByInverseViewMatrix(normal, viewMatrix);
         float sky = smoothstep(0.42, 0.99, nWorld.y);
-        float canopy = 0.5 + 0.5 * cos(4.2 * point.x + 1.8 * point.z);
-        outgoingLight *= (0.83 + 0.12 * bounce + 0.04 * horizon)
-                       * (1.0 - sky * (0.26 + 0.115 * canopy));
-        outgoingLight += vec3(0.047,0.045,0.042) * (1.0 - sky);
-        // Rectangular overhead lights reflected in the gently cambered bonnet.
-        lamps += sky * (panel(roof, vec2(-0.36,-1.86), vec2(0.44,0.32))
-                      + panel(roof, vec2(1.56,-1.32), vec2(0.58,0.24))
-                      + panel(roof, vec2(3.43,-3.73), vec2(0.74,0.32)));
-        outgoingLight += 0.108 * bounce * exp(-pow(abs(ray.y - 0.11) * 4.0, 2.0));
-        outgoingLight += fresnel * 0.088;
-        outgoingLight += lamps * (1.36 + fresnel);
+        outgoingLight *= (.4+.29*bounce+.07*horizon)*(1.-.225*sky);
+        outgoingLight += vec3(.042,.043,.045)*(1.-sky);
+        // Long, diffused strips describe the shoulder without hiding the paint.
+        outgoingLight += .175*bounce*exp(-pow(abs(ray.y-.16)*5.,2.));
+        outgoingLight += fresnel*.092 + lamps*(.2+.22*fresnel);
       `
       }
       #include <opaque_fragment>
@@ -210,13 +201,13 @@ export function builder(refresh?: () => void) {
   const leather = paint('#2c2b2c', 0.36, 0.05)
 
   const parts: Part[] = []
-  const body = paint('#efeeed', 0.285, 0.23),
+  const body = paint('#eeefed', 0.22, 0.115),
     trim = paint('#303031', 0.39),
     black = paint('#151617', 0.54)
   const alloy = paint('#cececd', 0.33, 0.53),
     steel = paint('#81817f', 0.4, 0.64),
     chrome = paint('#f7f6f3', 0.106, 0.93)
-  const glass = paint('#29302d', 0.21, 0.19)
+  const glass = paint('#1c302c', 0.145, 0.095)
   glass.transparent = true
   glass.opacity = 0.47
   glass.depthWrite = false
@@ -299,17 +290,48 @@ export function builder(refresh?: () => void) {
     ])
   }
   function pipe(mat: Material, r: number, points: Point[], steps = points.length * 3) {
-    const curve = new T.CatmullRomCurve3(points.map(vector))
-    return mesh(new T.TubeGeometry(curve, steps, r, r < 0.005 ? 5 : 8), mat)
+    const path = points.map(vector)
+    const closed = path.length > 3 && path[0].distanceToSquared(path[path.length - 1]) < 1e-12
+    if (closed) path.pop()
+    const curve = new T.CatmullRomCurve3(path, closed)
+    return mesh(new T.TubeGeometry(curve, steps, r, r < 0.005 ? 6 : 10, closed), mat)
   }
   function grid(mat: Material, u: number, v: number, point: (a: number, b: number) => Point) {
     const vertices: number[] = [],
       indices: number[] = []
+    const stride = v + 1
+    const lattice = new Uint32Array((u + 1) * stride)
+    const face = (a: number, b: number, c: number) => {
+      if (a !== b && a !== c && b !== c) indices.push(a, b, c)
+    }
+    // A circular grid returns to its first column. At the pole of a
+    // reflector or mirror a whole row may represent one point. Share those
+    // vertices within this patch, never across independent moving panels.
     for (let i = 0; i <= u; i++)
       for (let j = 0; j <= v; j++) {
-        vertices.push(...point(i / u, j / v))
-        const k = i * (v + 1) + j
-        if (i < u && j < v) indices.push(k, k + 1, k + v + 1, k + 1, k + v + 2, k + v + 1)
+        const [x, y, z] = point(i / u, j / v)
+        const k = i * stride + j
+        const coincides = (slot: number) => {
+          const start = lattice[slot] * 3
+          return (
+            Math.abs(vertices[start] - x) +
+              Math.abs(vertices[start + 1] - y) +
+              Math.abs(vertices[start + 2] - z) <
+            1e-8
+          )
+        }
+        if (j > 0 && coincides(k - 1)) lattice[k] = lattice[k - 1]
+        else if (i > 0 && coincides(k - stride)) lattice[k] = lattice[k - stride]
+        else if (i === u && coincides(j)) lattice[k] = lattice[j]
+        else if (j === v && coincides(k - j)) lattice[k] = lattice[k - j]
+        else {
+          lattice[k] = vertices.length / 3
+          vertices.push(x, y, z)
+        }
+        if (i && j) {
+          face(lattice[k - stride - 1], lattice[k - stride], lattice[k - 1])
+          face(lattice[k - stride], lattice[k], lattice[k - 1])
+        }
       }
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))

@@ -53,7 +53,7 @@ scene.view_settings.look = "AgX - Medium High Contrast"
 scene.view_settings.exposure = -0.55
 scene.world = bpy.data.worlds.new("Studio • ambient")
 scene.world.use_nodes = True
-scene.world.node_tree.nodes.get("Background").inputs[0].default_value = (0.24, 0.255, 0.27, 1)
+scene.world.node_tree.nodes.get("Background").inputs[0].default_value = (0.13, 0.143, 0.159, 1)
 
 
 def material(name, color, roughness, metal=0):
@@ -244,7 +244,7 @@ def light(name, pos, size, power, at=(0, 0, 0.6), color=(1, 1, 1)):
 
 
 # A continuous sweep avoids a hard horizon behind the paint.
-floor = material("Warm grey • cyclorama", (0.075, 0.088, 0.109), 0.255)
+floor = material("Warm grey • cyclorama", (0.049, 0.056, 0.065), 0.285)
 curve = [(-15, -0.002), (3.3, -0.002)]
 for i in range(1, 33):
     a = math.pi * i / 64
@@ -262,11 +262,11 @@ obj.rotation_euler.z = -0.72
 obj.data.materials.append(floor)
 for face in mesh.polygons:
     face.use_smooth = True
-light("Key • overhead", (-1.3, -1.7, 5.5), (5.4, 1.8), 388, color=(1, 0.965, 0.91))
+light("Key • overhead", (-1.3, -1.7, 5.5), (5.4, 1.24), 472, color=(1, 0.965, 0.91))
 light("Softbox • front", (-4.4, 0.4, 2.7), (1.6, 3.8), 197, (-1.45, 0, 0.49))
-light("Rim • cool", (1.0, 2.5, 3.7), (4.5, 0.85), 670, color=(0.86, 0.92, 1))
-light("Strip • contour", (2.95, -3.0, 2.65), (4.3, 0.46), 155, (0.3, 0, 1.0))
-light("Sweep • background", (1.4, 1.2, 3.0), (3.2, 2.0), 760, (4.1, 4.7, 1.9))
+light("Rim • cool", (1.0, 2.5, 3.7), (4.5, 0.65), 806, color=(0.86, 0.92, 1))
+light("Strip • contour", (2.95, -3.0, 2.65), (4.3, 0.46), 97, (0.3, 0, 1.0))
+light("Sweep • background", (1.4, 1.2, 3.0), (4.1, 1.6), 510, (4.1, 4.7, 1.9))
 light("Bounce • chrome", (-4.4, -3.3, 1.3), (2.5, 1.0), 82, (-1.6, 0, 0.4))
 
 
@@ -302,20 +302,27 @@ def silk(name, pos, size, strength, at):
     emission = nodes.new("ShaderNodeEmission")
     val = op("MULTIPLY", soft(axis.outputs[0], 0.48), soft(axis.outputs[1], 1.7))
     links.new(op("MULTIPLY", val, strength), emission.inputs[1])
-    links.new(emission.outputs[0], nodes.get("Material Output").inputs[0])
+    # Fade to a clear edge so one card cannot cast a dark rectangle
+    # across another in the windscreen and the curved lamp lenses.
+    overlay = nodes.new("ShaderNodeAddShader")
+    links.new(emission.outputs[0], overlay.inputs[0])
+    links.new(nodes.new("ShaderNodeBsdfTransparent").outputs[0], overlay.inputs[1])
+    links.new(overlay.outputs[0], nodes.get("Material Output").inputs[0])
     card.data.materials.append(m)
 
 
 silk("Windshield silk", (-0.5, 2.4, 4.0), (6.6, 4.2), 3.7, (0, 0, 0.7))
-silk("Shoulder silk", (2.7, -3.6, 2.8), (7.5, 2.7), 3.25, (0.5, 0, 1.0))
-silk("Body sweep", (4.2, -2.8, 0.7), (5.4, 1.1), 4, (0, 0, 0.6))
+silk("Shoulder silk", (2.7, -3.6, 2.8), (7.5, 2.1), 4.1, (0.5, 0, 1.0))
+silk("Body sweep", (4.2, -2.8, 0.7), (5.4, 0.92), 6.7, (0, 0, 0.6))
+silk("Key reflection", (1.4, 0.67, 3.82), (3.4, 0.95), 3.8, (-1.35, 0, 0.8))
+silk("Front reflection", (-3.85, 2.85, 1.36), (2.1, 0.61), 4.1, (-1.5, 0, 0.6))
 cam = bpy.data.objects.new("Almera • studio camera", bpy.data.cameras.new("Studio"))
 scene.collection.objects.link(cam)
 scene.camera = cam
-cam.location = (-7.14, -7.25, 2.67)
+cam.location = (-7.33, -7.05, 2.42)
 cam.data.lens = 80
 cam.data.clip_start = 0.01
-aim(cam, (-0.13, 0, 0.68))
+aim(cam, (-0.155, 0, 0.68))
 # Inspection shots use the same car and hinges as the hero image.
 if view.endswith("cabin"):
     scene.view_settings.exposure = 0.34

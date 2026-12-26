@@ -66,9 +66,12 @@ export function chassis(b: Builder) {
         z + 0.168 * (v - 0.5),
       ])
       for (const d of [0.079, -0.078]) ring(alloy, [x, 0.311, outward(d)], 0.191, 0.012)
-      ring(chrome, [x, 0.311, outward(0.09)], 0.199, 0.004)
+      ring(steel, [x, 0.311, outward(0.09)], 0.199, 0.003)
+      ring(alloy, [x, 0.311, outward(0.09)], 0.192, 0.004)
+      cylinder(black, [x + 0.157, 0.311 + 0.072, outward(0.091)], 0.006, 0.028, 'z', 12)
+      ring(steel, [x + 0.157, 0.311 + 0.072, outward(0.104)], 0.005, 0.0015)
       cylinder(alloy, [x, 0.311, outward(0.076)], 0.079, 0.039, 'z')
-      // Sculpted six-lobe wheel cover over a steel rim.
+      // Sculpted five-spoke wheel cover over a steel rim.
       cylinder(trim, [x, 0.311, outward(0.059)], 0.183, 0.013, 'z', 56)
       for (let j = 0; j < 12; j++) {
         const a = (j * Math.PI) / 6
@@ -81,20 +84,23 @@ export function chassis(b: Builder) {
           20,
         )
       }
-      for (let j = 0; j < 6; j++) {
-        const petal = (u: number, v: number, depth = 0): Point => {
+      for (let j = 0; j < 5; j++) {
+        const spoke = (u: number, v: number, depth = 0): Point => {
           const t = v * 2 - 1
-          const a = (j * Math.PI) / 3 + t * (0.52 - 0.334 * Math.sin(u * Math.PI) ** 0.65)
-          const r = 0.045 + 0.145 * u
+          const a =
+            (j * Math.PI * 2) / 5 +
+            t * (0.629 - 0.405 * Math.sin(u * Math.PI) ** 0.36 - 0.04 * Math.sin(u * Math.PI * 2))
+          const r = 0.06 + 0.129 * u
+          const crown = 0.009 * Math.sin(u * Math.PI)
+          const bevel = 0.007 * (1 - Math.sqrt(Math.max(0, 1 - t ** 6)))
           return [
             x + r * Math.cos(a),
             0.311 + r * Math.sin(a),
-            outward(0.097 - 0.009 * u + 0.013 * Math.cos(t * 2.62) * Math.sin(u * Math.PI) - depth),
+            outward(0.098 - 0.007 * u + crown - bevel - depth),
           ]
         }
-        grid(alloy, 18, 14, petal)
-        for (const v of [0, 1]) grid(steel, 18, 1, (u, h) => petal(u, v, h * 0.017))
-        grid(alloy, 16, 3, (u, v) => petal(0.28 + u * 0.708, 0.452 + 0.096 * v, -0.001))
+        grid(alloy, 26, 18, spoke)
+        for (const v of [0, 1]) grid(steel, 26, 3, (u, h) => spoke(u, v, h * 0.017))
       }
       for (let j = 0; j < 4; j++) {
         const a = (j * Math.PI) / 2 + 0.785

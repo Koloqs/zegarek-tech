@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Triangle, Vector3 } from 'three'
 import { builder, systems, front, rear } from '../src/model.ts'
+import { bonnet, belt, sideZ, wrap, frontLine } from '../src/shell.ts'
 import { bodywork } from '../src/body.ts'
 import { chassis } from '../src/chassis.ts'
 import { engine } from '../src/engine.ts'
@@ -33,7 +34,12 @@ test('każda część ma własny identyfikator, opis, źródło, układ i geomet
     assert.ok(p.shift.length() > 0)
     for (const obj of p.group.children) {
       assert.ok(obj.geometry.attributes.position.array.every(Number.isFinite), p.name)
-      assert.ok(obj.geometry.attributes.normal.array.every(Number.isFinite), p.name)
+      const normals = obj.geometry.attributes.normal
+      const n = new Vector3()
+      for (let i = 0; i < normals.count; i++) {
+        if (!(Math.abs(1 - n.fromBufferAttribute(normals, i).lengthSq()) < 0.0001))
+          assert.fail(p.name + ' — nieprawidłowa normalna wierzchołka ' + i)
+      }
     }
   }
 })
@@ -146,4 +152,30 @@ test('obrót wału zachowuje długość korbowodu, skok 94 mm i kolejność 1–
     [360, 540, 720, 900].map((a) => [0, 1, 2, 3].find((i) => cylinderState(a, i).stage === 2) + 1),
     [1, 3, 4, 2],
   )
+})
+
+test('górne płaty błotników dochodzą do boku oraz przedniego pasa bez szczeliny', () => {
+  for (const sign of [-1, 1])
+    for (let i = 0; i <= 100; i++) {
+      const u = i / 100
+      const [x, y, z] = bonnet(u, sign)
+      assert.ok(Math.abs(y - belt(x)) < 1e-7)
+      assert.ok(Math.abs(z - sign * sideZ(x, y)) < 1e-7)
+      const rim = new Vector3(...bonnet(0, sign * u))
+      const panel = new Vector3(...wrap(true, sign * u, frontLine(u)))
+      assert.ok(rim.distanceTo(panel) < 1e-7)
+    }
+})
+
+test('obrys obu zderzaków i przesunięcie listew są ciągłe na przejściu w błotnik', () => {
+  for (const sign of [-1, 1])
+    for (const nose of [false, true])
+      for (const offset of [0, 0.02]) {
+        for (let y = 0.21; y <= 0.74; y += 0.01) {
+          const edge = new Vector3(...wrap(nose, sign, y, offset))
+          const outside = new Vector3(...wrap(nose, sign * 1.000001, y, offset))
+          assert.ok(edge.distanceTo(outside) < 0.0001)
+          if (!offset) assert.ok(Math.abs(edge.z - sign * sideZ(edge.x, y)) < 1e-7)
+        }
+      }
 })
