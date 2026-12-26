@@ -147,7 +147,11 @@ export function fascia(b: Builder) {
           const x = 2 * u - 1,
             h = 2 * v - 1
           const grooves = 0.0017 * Math.cos(u * 106) * (0.35 + Math.abs(h)) + 0.0012 * Math.cos(v * 37)
-          return lamp(0.012 + 0.976 * u, 0.032 + 0.936 * v, 0.009 + 0.004 * (x * x + h * h) + grooves)
+          return lamp(
+            0.012 + 0.976 * u,
+            0.032 + 0.936 * v,
+            0.0065 + 0.0013 * (x * x + h * h) + grooves * 0.52,
+          )
         })
         // Fluted rectangular reflector under one continuous lens.
         const bowl = (u: number, v: number, depth: number) => {
@@ -159,18 +163,18 @@ export function fascia(b: Builder) {
         grid(chrome, 86, 32, (u, v) => {
           const x = 2 * u - 1,
             h = 2 * v - 1
-          const relief = 0.00083 * Math.cos(88 * u) + 0.00031 * Math.sin(37 * v)
-          return bowl(u, v, 0.008 + 0.005 * (x * x + h * h) + relief)
+          const relief = 0.00058 * Math.cos(88 * u + 2.4 * h * x) + 0.00038 * Math.sin(37 * v + 3 * x * x)
+          return bowl(u, v, 0.0105 + 0.0058 * x * x + 0.004 * h * h + relief)
         })
         for (let j = 1; j <= 20; j++) {
           const u = j / 21
           for (const v of [0.048, 0.779]) {
             grid(alloy, 2, 4, (a, h) =>
-              bowl(u + (a - 0.5) * 0.0046, v + 0.165 * h, 0.014 + 0.004 * (2 * h - 1) ** 2),
+              bowl(u + (a - 0.5) * 0.0046, v + 0.165 * h, 0.018 + 0.003 * (2 * h - 1) ** 2),
             )
           }
         }
-        outline(bowl, 0.016, 0.00165, steel)
+        outline(bowl, 0.018, 0.0018, steel)
         oval(steel, bowl(0.457, 0.438, 0.013), [0.012, 0.025, 0.031])
         oval(chrome, bowl(0.457, 0.438, 0.018), [0.007, 0.019, 0.026])
         pipe(steel, 0.0022, [bowl(0.457, 0.08, 0.019), bowl(0.457, 0.44, 0.02)])
@@ -183,14 +187,20 @@ export function fascia(b: Builder) {
           const u = 0.726 + j * 0.023
           pipe(alloy, 0.0011, [lamp(u, 0.032, 0.016), lamp(u, 0.48, 0.019), lamp(u, 0.968, 0.016)], 5)
         }
-        oval(amber, lamp(0.795, 0.46, 0.012), [0.009, 0.014, 0.01])
+        oval(amber, lamp(0.795, 0.46, 0.012), [0.011, 0.024, 0.017])
         for (let j = 0; j < 20; j++) {
           const u = 0.025 + j * 0.034
           pipe(alloy, 0.00065, [lamp(u, 0.025, 0.016), lamp(u, 0.114, 0.021)], 3)
         }
         grid(crystal, 60, 26, (u, v) =>
-          lamp(u, v, 0.011 + 0.022 * (Math.sin(u * Math.PI) * Math.sin(v * Math.PI)) ** 0.55),
+          lamp(u, v, 0.02 + 0.019 * (Math.sin(u * Math.PI) * Math.sin(v * Math.PI)) ** 0.55),
         )
+        // Return the deeper lens to the seal. Otherwise its rim floats
+        // in front of the housing when seen from the side.
+        for (const edge of [0, 1]) {
+          grid(crystal, 60, 2, (u, v) => lamp(u, edge, mix(0.011, 0.02, v)))
+          grid(crystal, 26, 2, (u, v) => lamp(edge, u, mix(0.011, 0.02, v)))
+        }
         outline(lamp, 0.011, 0.0042)
         for (const end of [0, 1]) {
           grid(trim, 48, 3, (u, v) => lamp(u, end, mix(-0.003, 0.011, v)))

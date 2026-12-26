@@ -183,7 +183,8 @@ links.new(
 tint = nodes.new("ShaderNodeMixRGB")
 tint.blend_type = "MULTIPLY"
 tint.inputs[0].default_value = 1
-tint.inputs[2].default_value = (0.235, 0.235, 0.235, 1)
+# Match the blue-grey seat cloth exported from the interactive viewer.
+tint.inputs[2].default_value = (0.18, 0.31, 0.44, 1)
 links.new(fabric.outputs[0], tint.inputs[1])
 bs = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
 links.new(tint.outputs[0], bs.inputs["Base Color"])
@@ -326,12 +327,12 @@ aim(cam, (-0.155, 0, 0.68))
 # Inspection shots use the same car and hinges as the hero image.
 if view.endswith("cabin"):
     scene.view_settings.exposure = 0.34
-    cam.location = (0.22, -0.267, 0.994)
+    cam.location = (0.191, -0.368, 0.902)
     cam.data.lens = 16.5
     light(
         "Bounce wheel", (0.15, -0.56, 0.98), (0.36, 0.34), 1.3, (-0.34, -0.4, 0.74), (1, 0.95, 0.89)
     )
-    aim(cam, (-0.548, -0.087, 0.61))
+    aim(cam, (-0.55, -0.177, 0.584))
     light("Cabin softbox", (0.15, 0.16, 1.21), (0.49, 0.39), 16.8, (-0.28, 0, 0.68))
     light("Cabin rim", (-0.34, -1.45, 1.25), (1.2, 0.6), 24, (-0.1, -0.28, 0.6), (0.87, 0.94, 1))
 elif view.endswith("engine"):

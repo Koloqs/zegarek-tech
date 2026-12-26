@@ -1,4 +1,4 @@
-import { front, rear, mix, sides, type Builder, type Point } from './model.ts'
+import { front, rear, mix, sides, paint, type Builder, type Point } from './model.ts'
 import {
   belt,
   sideZ,
@@ -19,6 +19,22 @@ export function bodywork(b: Builder) {
   const { part, box, oval, pipe, grid, ring, badge, body, trim, black, chrome, glass, amber, alloy } = b
   const sidePart = (name: string, description: string, shift: Point) =>
     part('Nadwozie', name, description, 'bt', shift)
+  // Match the exact belt and sill rows used by the painted panels. A shallow
+  // bevel keeps the door reveal visible edge-on without a protruding tube.
+  const revealFinish = paint('#49484a', 0.72, 0)
+  function doorReveal(s: number, x: number) {
+    const strip = (low: number, high: number, rows: number) => {
+      grid(revealFinish, 4, rows, (u, v) => {
+        const y = mix(low, high, v)
+        const offset = (u - 0.5) * 0.0048
+        const depth = 0.0008 + 0.00045 * Math.sin(Math.PI * u)
+        return [x + offset, y, s * (sideZ(x + offset, y) + depth)]
+      })
+    }
+    const start = bottom(x)
+    if (start < 0.311) strip(start, 0.311, 8)
+    strip(Math.max(start, 0.311), belt(x), 38)
+  }
   function sideSkin(s: number, a: number, c: number) {
     const cuts = [
       a,
@@ -53,7 +69,11 @@ export function bodywork(b: Builder) {
       0.58 * s,
     ])
     sideSkin(s, -1.85, -0.793)
-    grid(body, 58, 18, (u, v) => bonnet(u, s * mix(hoodSplit, 1, v)))
+    // Share vertices along the paint / reveal boundary. A round tube here
+    // intersected the wing and disappeared in patches at grazing angles.
+    const reveal = hoodSplit + 0.006
+    grid(revealFinish, 58, 2, (u, v) => bonnet(u, s * mix(hoodSplit, reveal, v)))
+    grid(body, 58, 18, (u, v) => bonnet(u, s * mix(reveal, 1, v)))
     pipe(
       trim,
       0.0019,
@@ -302,14 +322,7 @@ export function bodywork(b: Builder) {
             return [x, rim, s * (sideWindowZ(x, rim) + 0.002)] as Point
           }),
         )
-        pipe(
-          trim,
-          0.0028,
-          Array.from({ length: 16 }, (_, i) => {
-            const y = mix(bottom(c), belt(c), i / 15)
-            return [c, y, s * (sideZ(c, y) + 0.001)]
-          }),
-        )
+        doorReveal(s, c)
       }
       grid(trim, 6, 26, (u, v) => {
         const [px, py] = pane(first ? 1 : 0, v)
@@ -351,12 +364,7 @@ export function bodywork(b: Builder) {
       ])
       box(chrome, [handle + 0.003, h + 0.013, s * (z + 0.024)], [0.118, 0.005, 0.003], 0.001)
       if (first) oval(chrome, [handle - 0.064, h - 0.009, s * (z + 0.015)], [0.009, 0.009, 0.003])
-      const seam: Point[] = []
-      for (let j = 0; j <= 18; j++) {
-        const y = mix(bottom(a), belt(a), j / 18)
-        seam.push([a, y, s * (sideZ(a, y) + 0.001)])
-      }
-      pipe(black, 0.0021, seam)
+      doorReveal(s, a)
       box(
         trim,
         [(a + Math.min(c, 0.98)) / 2, 0.57, 0.785 * s],
@@ -426,10 +434,16 @@ export function bodywork(b: Builder) {
       roofZ(x) * t,
     ]
   }
-  grid(body, 54, 60, roof)
+  // The gutter insert occupies its own strip of the roof surface.
+  grid(body, 72, 56, (u, v) => roof(u, mix(0.038, 0.962, v)))
   for (const s of sides) {
-    grid(body, 56, 8, (u, v) => {
-      const x = mix(-0.155, 1.29, u),
+    grid(trim, 72, 3, (u, v) => {
+      const [x, y, z] = roof(u, 0.5 + s * mix(0.462, 0.47, v))
+      return [x, y - 0.0007 * Math.sin(Math.PI * v), z]
+    })
+    grid(body, 72, 6, (u, v) => roof(u, 0.5 + s * mix(0.47, 0.5, v)))
+    grid(body, 60, 8, (u, v) => {
+      const x = mix(-0.155, 1.285, u),
         y = mix(doorTop(x), roofY(x), v)
       return [x, y, s * sideWindowZ(x, y)]
     })
@@ -444,15 +458,6 @@ export function bodywork(b: Builder) {
         s * (mix(sideWindowZ(x, y), mix(0.757, 0.59, u), v) + 0.011 * crown),
       ]
     })
-    pipe(
-      trim,
-      0.0025,
-      Array.from({ length: 32 }, (_, i) => {
-        const x = mix(-0.127, 1.55, i / 31)
-        const [a, y, z] = roof((x + 0.155) / 1.725, 0.5 + s * 0.466)
-        return [a, y + 0.0008, z]
-      }),
-    )
     // B-pillar and seat belt remain on the stationary structure.
     const pillar = (u: number, v: number): Point => {
       const y = mix(0.216, 1.395, u)
@@ -583,7 +588,7 @@ export function bodywork(b: Builder) {
       0.012,
       Array.from({ length: 34 }, (_, i) => {
         const [x, y, z] = bonnet(i / 33, sign * 0.787)
-        return [x, y - 0.011, z]
+        return [x, y - 0.019, z]
       }),
     )
     box(b.steel, [-0.828, 0.889, 0.591 * sign], [0.093, 0.022, 0.038], 0.006)
@@ -603,11 +608,6 @@ export function bodywork(b: Builder) {
     Array.from({ length: 105 }, (_, i) => bonnet(0, hoodSplit * (i / 52 - 1))),
   )
   for (const s of sides) {
-    pipe(
-      trim,
-      0.0019,
-      Array.from({ length: 59 }, (_, i) => bonnet(i / 58, s * hoodSplit)),
-    )
     oval(black, bonnet(0.884, s * 0.462), [0.014, 0.006, 0.009])
   }
   const [badgeX, badgeY] = bonnet(0.049, 0)

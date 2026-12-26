@@ -1,8 +1,13 @@
 import * as T from 'three'
 import { paint, sides, type Builder, type Point } from './model.ts'
+
+// Position in metres used by the dashboard camera and sightline test.
+export const driverEye: Point = [0.191, 0.902, 0.368]
+
 function instrument(builder: Builder, tach: boolean, z: number) {
   const face = paint('#ffffff', 0.66, 0)
-  builder.mesh(new T.CircleGeometry(0.066, 64), face, [-0.33, 0.845, z], [0, Math.PI / 2, 0])
+  face.name = tach ? 'tachometer' : 'speedometer'
+  builder.mesh(new T.CircleGeometry(0.048, 64), face, [-0.33, 0.841, z], [0, Math.PI / 2, 0])
   if (typeof document === 'undefined') return
   const dial = document.createElement('canvas')
   dial.width = dial.height = 512
@@ -158,6 +163,14 @@ export function cabin(b: Builder) {
   }
 
   box(body, [-1.855, 0.707, 0], [0.123, 0.042, 1.369], 0.018)
+  for (const side of sides) {
+    for (const z of [0.061, 0.239, 0.54, 0.646]) {
+      cylinder(trim, [-1.867, 0.728, side * z], 0.008, 0.003)
+    }
+    for (const x of [-1.874, -1.838]) cylinder(alloy, [x, 0.747, side * 0.064], 0.006, 0.005, 'y', 6)
+    box(black, [-1.783, 0.723, 0.619 * side], [0.052, 0.053, 0.069], 0.012)
+    cylinder(steel, [-1.783, 0.751, 0.619 * side], 0.012, 0.01, 'y', 6)
+  }
   box(trim, [-1.77, 0.732, 0], [0.044, 0.032, 1.371])
   box(black, [-1.952, 0.455, 0], [0.032, 0.476, 0.909])
   box(steel, [-1.856, 0.735, 0], [0.073, 0.022, 0.159])
@@ -203,41 +216,68 @@ export function cabin(b: Builder) {
     const n = (e - 0.5) * Math.PI
     return [-0.593 + 0.277 * t, 0.795 + Math.cos(n) * (0.137 + 0.025 * t), 0.383 + 0.203 * Math.sin(n)]
   })
-  for (let e = 0; e < 42; e++) {
-    const t = (e / 42 - 0.5) * Math.PI,
-      n = ((e + 1) / 42 - 0.5) * Math.PI
-    pipe(
-      trim,
-      0.009,
-      [
-        [-0.316, 0.795 + 0.162 * Math.cos(t), 0.383 + 0.203 * Math.sin(t)],
-        [-0.316, 0.795 + 0.162 * Math.cos(n), 0.383 + 0.203 * Math.sin(n)],
-      ],
-      2,
-    )
-  }
+  // A continuous rolled edge avoids visible joints between short tubes.
+  pipe(
+    trim,
+    0.009,
+    Array.from({ length: 43 }, (_, i): Point => {
+      const a = (i / 42 - 0.5) * Math.PI
+      return [-0.316, 0.795 + 0.16 * Math.cos(a), 0.383 + 0.203 * Math.sin(a)]
+    }),
+    80,
+  )
   for (const t of sides) {
-    const n = 0.383 + t * 0.086
-    cylinder(black, [-0.349, 0.845, n], 0.077, 0.032, 'x', 56)
-    ring(steel, [-0.33, 0.845, n], 0.068, 0.002, 'x')
+    const n = 0.387 + t * 0.055
+    cylinder(black, [-0.349, 0.841, n], 0.053, 0.032, 'x', 56)
+    ring(steel, [-0.33, 0.841, n], 0.05, 0.002, 'x')
     instrument(b, t > 0, n)
-    cylinder(trim, [-0.326, 0.845, n], 0.009, 0.01, 'x')
+    cylinder(trim, [-0.326, 0.841, n], 0.009, 0.01, 'x')
     for (const e of [0.68, 0.073]) {
       box(black, [-0.361, 0.775, t * e], [0.037, 0.077, 0.111])
-      for (let n = 0; n < 4; n++) box(trim, [-0.341, 0.749 + n * 0.016, t * e], [0.004, 0.004, 0.094], 0)
     }
   }
   for (const e of sides) {
-    for (const t of [0.68, 0.073]) {
-      box(trim, [-0.337, 0.777, e * t], [0.014, 0.012, 0.036], 0.004)
-      box(steel, [-0.329, 0.778, e * t], [0.003, 0.0025, 0.03])
-    }
     for (let t = 0; t < 5; t++) box(black, [-0.56 + 0.014 * t, 0.872, 0.644 * e], [0.008, 0.004, 0.098])
   }
 
+  // The centre fascia rises into the padded dash in a broad, rolled shoulder.
+  b.grid(trim, 36, 24, (u, v) => {
+    const z = 2 * u - 1
+    const a = (v * Math.PI) / 2
+    return [
+      -0.472 + 0.133 * Math.sin(a) - 0.043 * z ** 6,
+      0.779 + 0.096 * Math.cos(a) - 0.018 * z ** 4,
+      0.176 * z,
+    ]
+  })
+  for (const side of sides) {
+    pipe(
+      trim,
+      0.012,
+      [
+        [-0.414, 0.856, side * 0.158],
+        [-0.359, 0.807, side * 0.155],
+        [-0.34, 0.745, side * 0.15],
+        [-0.322, 0.669, side * 0.141],
+        [-0.323, 0.57, side * 0.13],
+        [-0.367, 0.532, side * 0.105],
+      ],
+      32,
+    )
+    for (const offset of [0.073, 0.68]) {
+      const z = side * offset
+      box(black, [-0.346, 0.775, z], [0.009, 0.072, 0.107], 0.004)
+      for (let i = 0; i < 4; i++)
+        box(trim, [-0.338, 0.751 + i * 0.016, z], [0.011, 0.004, 0.098], 0.002, [0, 0, 0.18])
+      box(trim, [-0.331, 0.777, z], [0.011, 0.012, 0.036], 0.004)
+      box(steel, [-0.325, 0.778, z], [0.002, 0.003, 0.029], 0.001)
+    }
+  }
   box(black, [-0.487, 0.869, 0], [0.212, 0.019, 0.283], 0.009)
   box(trim, [-0.487, 0.879, 0], [0.205, 0.013, 0.273], 0.006)
   box(black, [-0.392, 0.886, 0], [0.021, 0.009, 0.057])
+  box(trim, [-0.396, 0.735, 0], [0.099, 0.215, 0.302], 0.043)
+  box(trim, [-0.371, 0.636, 0], [0.106, 0.24, 0.291], 0.041)
   box(black, [-0.36, 0.63, 0], [0.074, 0.211, 0.277], 0.03)
   box(trim, [-0.322, 0.64, 0], [0.031, 0.18, 0.251], 0.014)
   box(black, [-0.304, 0.681, 0], [0.012, 0.075, 0.219])
@@ -253,6 +293,7 @@ export function cabin(b: Builder) {
     }
   }
 
+  box(black, [-0.338, 0.78, 0], [0.022, 0.054, 0.034], 0.009)
   box(red, [-0.331, 0.78, 0], [0.022, 0.036, 0.028])
   pipe(pale, 0.0016, [
     [-0.317, 0.771, -0.009],
@@ -297,7 +338,8 @@ export function cabin(b: Builder) {
   }
   box(black, [-0.387, 0.617, -0.411], [0.075, 0.163, 0.49], 0.028)
   box(trim, [-0.349, 0.617, -0.411], [0.018, 0.15, 0.473])
-  box(black, [-0.337, 0.657, -0.411], [0.024, 0.027, 0.087])
+  box(black, [-0.34, 0.655, -0.411], [0.008, 0.035, 0.093], 0.004)
+  box(trim, [-0.335, 0.661, -0.411], [0.009, 0.019, 0.086], 0.004)
   pipe(trim, 0.012, [
     [-0.304, 1.238, 0],
     [-0.278, 1.272, 0],
@@ -317,33 +359,39 @@ export function cabin(b: Builder) {
   function wheel(e: number, t: number, n: number): Point {
     return [
       -0.188 + e * Math.cos(columnTilt) - t * Math.sin(columnTilt),
-      0.743 + e * Math.sin(columnTilt) + t * Math.cos(columnTilt),
+      0.759 + e * Math.sin(columnTilt) + t * Math.cos(columnTilt),
       0.387 + n,
     ]
   }
 
-  ring(b.leather, wheel(0, 0, 0), 0.165, 0.019, 'x').rotation.set(0, Math.PI / 2, columnTilt, 'ZYX')
+  ring(b.leather, wheel(0, 0, 0), 0.17, 0.0175, 'x').rotation.set(0, Math.PI / 2, columnTilt, 'ZYX')
   pipe(black, 0.037, [[-0.484, 0.609, 0.387], wheel(-0.027, 0, 0)])
   for (const t of sides) {
     box(b.leather, wheel(-0.003, 0.002, 0.112 * t), [0.043, 0.051, 0.107], 0.019, [0, 0, columnTilt])
-    box(b.leather, wheel(-0.002, -0.091, 0.086 * t), [0.044, 0.129, 0.05], 0.021, [
-      -0.65 * t,
-      0,
-      columnTilt,
-    ]).rotation.order = 'ZYX'
+    // Flared spokes blend into the rim, following the steering column tilt.
+    b.grid(b.leather, 28, 16, (u, v) => {
+      const a = 2 * Math.PI * v
+      const spread = 0.022 + 0.014 * (2 * u - 1) ** 2
+      const offset = spread * Math.sin(a)
+      return wheel(
+        (0.017 + 0.011 * (1 - u) ** 2) * Math.cos(a),
+        -0.042 - 0.081 * u + 0.64 * offset,
+        t * (0.05 + 0.059 * u + 0.77 * offset),
+      )
+    })
     for (let e = 0; e < 4; e++)
       for (let n = 0; n < 3; n++)
         oval(trim, wheel(0.018, -0.004 + 0.006 * n, t * (0.106 + 0.006 * e)), [0.0016, 0.0016, 0.0016])
     pipe(black, 0.011, [
       [-0.312, 0.692, 0.387],
       [-0.284, 0.738, 0.387 + t * 0.095],
-      [-0.267, 0.768, 0.387 + t * 0.18],
+      [-0.263, 0.795, 0.387 + t * 0.18],
     ])
-    cylinder(trim, [-0.267, 0.768, 0.387 + t * 0.163], 0.016, 0.075, 'z')
-    for (let e = 0; e < 3; e++) ring(black, [-0.267, 0.768, 0.387 + t * (0.148 + 0.021 * e)], 0.016, 0.0017)
+    cylinder(trim, [-0.263, 0.795, 0.387 + t * 0.163], 0.016, 0.075, 'z')
+    for (let e = 0; e < 3; e++) ring(black, [-0.263, 0.795, 0.387 + t * (0.148 + 0.021 * e)], 0.016, 0.0017)
     b.badge(
       t > 0 ? '◄  ►' : 'INT',
-      [-0.251, 0.771, 0.387 + t * 0.161],
+      [-0.246, 0.797, 0.387 + t * 0.161],
       [0, 0.008, 0.019],
       false,
       '#212122',
@@ -357,7 +405,11 @@ export function cabin(b: Builder) {
       i = (e: number) => Math.sign(e) * Math.abs(e) ** 0.64,
       a = i(Math.cos(r)),
       o = a * i(Math.cos(n))
-    return wheel(0.039 * i(Math.sin(r)), 0.081 * o, 0.09 * a * i(Math.sin(n)) * (1 + 0.17 * o))
+    return wheel(
+      0.039 * i(Math.sin(r)),
+      0.066 * o,
+      0.088 * a * i(Math.sin(n)) * (1 + 0.095 * o - 0.15 * Math.exp(-((o + 0.39) ** 2) / 0.065)),
+    )
   })
   ring(chrome, wheel(0.04, 0.006, 0), 0.023, 0.0036, 'x').rotation.set(0, Math.PI / 2, columnTilt, 'ZYX')
   box(alloy, wheel(0.043, 0.006, 0), [0.006, 0.019, 0.063], 0.003, [0, 0, columnTilt])
@@ -406,12 +458,20 @@ export function cabin(b: Builder) {
   )
   box(trim, [0.046, 0.367, 0], [0.891, 0.145, 0.215], 0.048)
   box(trim, [-0.333, 0.475, 0], [0.137, 0.135, 0.237], 0.025)
-  box(black, [-0.262, 0.491, 0], [0.018, 0.065, 0.174])
+  box(black, [-0.262, 0.491, -0.024], [0.018, 0.061, 0.136])
+  box(trim, [-0.253, 0.465, -0.024], [0.018, 0.01, 0.134])
+  cylinder(black, [-0.258, 0.492, 0.073], 0.02, 0.019, 'x')
+  ring(steel, [-0.249, 0.492, 0.073], 0.017, 0.0016, 'x')
+  cylinder(trim, [-0.245, 0.492, 0.073], 0.014, 0.013, 'x')
+  b.badge('12V', [-0.238, 0.492, 0.073], [0, 0.009, 0.017], false, '#232427', '#dbd9d4')
   box(black, [-0.096, 0.441, 0], [0.18, 0.015, 0.155])
   b.grid(b.leather, 56, 28, (e, t) => {
     const n = e * Math.PI * 2,
-      r = 0.019 + 0.056 * (1 - t) ** 1.6 + Math.sin(6 * n + 3 * t) * 0.004 + Math.sin(17 * t + 3 * n) * 0.005
-    return [-0.096 + r * Math.cos(n), 0.446 + 0.111 * t, r * Math.sin(n)]
+      r =
+        0.019 +
+        0.05 * (1 - t) ** 1.42 +
+        (1 - t) * (0.008 * Math.cos(7 * n + 2 * t) + 0.005 * Math.sin(14 * t + 2 * n))
+    return [-0.096 + r * Math.cos(n), 0.443 + 0.114 * t, r * Math.sin(n)]
   })
   ring(steel, [-0.096, 0.548, 0], 0.02, 0.003, 'y')
   cylinder(black, [-0.096, 0.62, 0], 0.023, 0.006)
@@ -444,8 +504,8 @@ export function cabin(b: Builder) {
     box(fabric, [0.029, 0.471, o], [0.518, 0.152, 0.467], 0.066)
     box(fabric, [0.29, 0.764, o], [0.144, 0.627, 0.461], 0.066, [0, 0, -0.175])
     for (const t of sides) {
-      box(trim, [0.28, 0.762, o + 0.19 * t], [0.172, 0.575, 0.094], 0.046, [0, 0, -0.175])
-      box(fabric, [0.019, 0.499, o + 0.19 * t], [0.496, 0.136, 0.096], 0.046)
+      box(fabric, [0.28, 0.762, o + 0.19 * t], [0.172, 0.575, 0.094], 0.046, [0, 0, -0.175])
+      box(fabric, [0.019, 0.493, o + 0.19 * t], [0.496, 0.136, 0.096], 0.046)
       pipe(b.leather, 0.002, [
         [-0.21, 0.504, o + 0.142 * t],
         [-0.17, 0.548, o + 0.142 * t],
@@ -464,7 +524,24 @@ export function cabin(b: Builder) {
         [0.227, 0.994, t],
       ])
     }
-    box(fabric, [0.349, 1.176, o], [0.15, 0.193, 0.296], 0.056, [0, 0, -0.101])
+    // The early N16's padded front head restraints have a rounded opening.
+    b.grid(fabric, 64, 24, (u, v) => {
+      const a = u * Math.PI * 2,
+        section = v * Math.PI * 2
+      const rounded = (x: number) => Math.sign(x) * Math.abs(x) ** 0.66
+      const radial = rounded(Math.cos(section))
+      const h = rounded(Math.sin(a)) * (0.069 + 0.036 * radial)
+      const width = (0.101 + 0.042 * radial) * (1 - 1.18 * h)
+      return [
+        0.349 + 0.12 * h + 0.064 * rounded(Math.sin(section)),
+        1.176 + h,
+        o + width * rounded(Math.cos(a)),
+      ]
+    })
+    oval(fabric, [0.342, 1.116, o], [0.066, 0.044, 0.105])
+    oval(trim, [0.276, 1.114, o], [0.004, 0.011, 0.024])
+    box(trim, [0.167, 0.486, o - t * 0.253], [0.05, 0.101, 0.031], 0.011, [0, 0, 0.28])
+    box(red, [0.153, 0.535, o - t * 0.253], [0.034, 0.009, 0.019], 0.004, [0, 0, 0.28])
   }
 
   part(

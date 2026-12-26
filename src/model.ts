@@ -62,7 +62,7 @@ function studioFinish(material: Material, windowPane: boolean) {
       float panel(vec2 p, vec2 center, vec2 size) {
         // Penumbra follows the light size and stays soft when zoomed.
         vec2 d = abs((p-center)/size);
-        vec2 mask = 1.0-smoothstep(vec2(0.27),vec2(1.34),d);
+        vec2 mask = 1.0-smoothstep(vec2(0.34),vec2(0.81),d);
         return mask.x*mask.y;
       }
       void main() {
@@ -87,8 +87,8 @@ function studioFinish(material: Material, windowPane: boolean) {
         float glint = min(1.0,lamps);
         float sky = smoothstep(-.07,.83,ray.y);
         outgoingLight = min(outgoingLight*.055,vec3(.055)) + vec3(.009,.015,.017) + (.025+.045*sky)*fresnel;
-        diffuseColor.a = min(.91,.62+.235*fresnel+.095*sky);
-        outgoingLight += vec3(.85,.92,1.)*(.105*glint+.06*sky*sky);
+        diffuseColor.a = min(.91,.52+.21*fresnel+.085*sky);
+        outgoingLight += vec3(.85,.92,1.)*(.178*glint+.04*sky*sky);
         if (abs(cameraPosition.z)<0.76 && cameraPosition.x > -0.74 &&
             cameraPosition.x < 1.62 && cameraPosition.y < 1.41 && cameraPosition.y > 0.36) {
           diffuseColor.a = 0.16 + 0.14*fresnel;
@@ -104,7 +104,7 @@ function studioFinish(material: Material, windowPane: boolean) {
         outgoingLight += vec3(.042,.043,.045)*(1.-sky);
         // Long, diffused strips describe the shoulder without hiding the paint.
         outgoingLight += .175*bounce*exp(-pow(abs(ray.y-.16)*5.,2.));
-        outgoingLight += fresnel*.092 + lamps*(.2+.22*fresnel);
+        outgoingLight += fresnel*.092 + lamps*(.34+.3*fresnel);
       `
       }
       #include <opaque_fragment>
@@ -124,7 +124,7 @@ function surface(material: Material, atlas: T.Texture, tile: number) {
       value: new T.Vector4(
         tile % 2,
         tile < 2 ? 1 : 0,
-        [4.3, 5, 2.8, 3.2][tile],
+        [4.3, 7.5, 2.8, 3.2][tile],
         [0.425, 0.438, 0.685, 0.49][tile],
       ),
     }
@@ -201,18 +201,18 @@ export function builder(refresh?: () => void) {
   const leather = paint('#2c2b2c', 0.36, 0.05)
 
   const parts: Part[] = []
-  const body = paint('#eeefed', 0.22, 0.115),
+  const body = paint('#e8e9e7', 0.165, 0.15),
     trim = paint('#303031', 0.39),
     black = paint('#151617', 0.54)
   const alloy = paint('#cececd', 0.33, 0.53),
     steel = paint('#81817f', 0.4, 0.64),
     chrome = paint('#f7f6f3', 0.106, 0.93)
-  const glass = paint('#1c302c', 0.145, 0.095)
+  const glass = paint('#243630', 0.094, 0.085)
   glass.transparent = true
-  glass.opacity = 0.47
+  glass.opacity = 0.41
   glass.depthWrite = false
   const rubber = paint('#404040', 0.56),
-    fabric = paint('#464648', 0.83, 0),
+    fabric = paint('#3b586b', 0.83, 0),
     amber = paint('#f9820b', 0.25)
   const red = paint('#ac0412', 0.19, 0.25),
     lens = paint('#e0ecf1', 0.2, 0.34)

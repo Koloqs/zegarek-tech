@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Triangle, Vector3 } from 'three'
+import { Box3, Raycaster, Triangle, Vector3 } from 'three'
 import { builder, systems, front, rear } from '../src/model.ts'
-import { bonnet, belt, sideZ, wrap, frontLine } from '../src/shell.ts'
+import { bonnet, belt, sideZ, wrap, frontLine, hoodSplit, roofZ } from '../src/shell.ts'
 import { bodywork } from '../src/body.ts'
 import { chassis } from '../src/chassis.ts'
 import { engine } from '../src/engine.ts'
-import { cabin } from '../src/cabin.ts'
+import { cabin, driverEye } from '../src/cabin.ts'
 import { chapter, sourceName, matchQuery } from '../src/sources.ts'
 import { cylinderState, crankRadius, rodLength } from '../src/cycle.ts'
 import { ratios, wheelSpeed } from '../src/transmission.ts'
@@ -178,4 +178,69 @@ test('obrys obu zderzaków i przesunięcie listew są ciągłe na przejściu w b
           if (!offset) assert.ok(Math.abs(edge.z - sign * sideZ(edge.x, y)) < 1e-7)
         }
       }
+})
+
+test('łączenia maski i listwy dachu są ciągłe, bez nakładającego się lakieru', () => {
+  root.updateMatrixWorld(true)
+  const ray = new Raycaster()
+  ray.ray.direction.set(0, -1, 0)
+  function checkStrip(panels, x, z, offset) {
+    // Trace the actual tessellated mesh. White paint too close behind a dark
+    // inset can win the depth test from a distance and break a continuous line.
+    for (const step of [0, -offset, offset]) {
+      ray.ray.origin.set(x, 2, z + step)
+      const hits = ray.intersectObjects(panels)
+      const material = hits[0]?.object.material
+      const position = 'x=' + x + ', z=' + (z + step)
+      assert.ok(material, position)
+      if (step === 0) assert.ok(material.color.getHSL({}).l < 0.1, position)
+      else assert.ok(material.color.equals(build.body.color), position)
+      if (step === 0) {
+        const paint = hits.find((h) => h.object.material.color.equals(build.body.color))
+        if (paint) assert.ok(paint.distance - hits[0].distance > 0.003, position)
+      }
+    }
+  }
+  const roof = [root.getObjectByName('Dach i słupki')]
+  for (const sign of [-1, 1]) {
+    const hood = [
+      root.getObjectByName('Maska'),
+      root.getObjectByName('Błotnik przedni ' + (sign > 0 ? 'lewy' : 'prawy')),
+    ]
+    for (let i = 1; i < 21; i++) {
+      const t = i / 21
+      const [x, , z] = bonnet(t, sign * (hoodSplit + 0.003))
+      checkStrip(hood, x, z, 0.009)
+      const station = -0.155 + 1.725 * t
+      checkStrip(roof, station, sign * 0.932 * roofZ(station), 0.013)
+    }
+  }
+})
+
+test('kierownica nie zasłania cyfr na tarczach widzianych z kamery kabiny', () => {
+  root.updateMatrixWorld(true)
+  const steering = root.getObjectByName('Kierownica i kolumna')
+  const eye = new Vector3(...driverEye)
+  const ray = new Raycaster()
+  const dials = root
+    .getObjectByName('Deska rozdzielcza')
+    .children.filter((mesh) => ['tachometer', 'speedometer'].includes(mesh.material.name))
+  assert.equal(dials.length, 2)
+  for (const dial of dials) {
+    const bounds = new Box3().setFromObject(dial, true)
+    const center = bounds.getCenter(new Vector3())
+    const divisions = dial.material.name === 'tachometer' ? 6 : 11
+    for (let i = 0; i <= divisions; i++) {
+      const angle = -2.35 + (i * 4.7) / divisions
+      const radius = ((bounds.max.y - center.y) * 178) / 256
+      const label = new Vector3(
+        center.x,
+        center.y + radius * Math.cos(angle),
+        center.z - radius * Math.sin(angle),
+      )
+      ray.far = eye.distanceTo(label)
+      ray.set(eye, label.sub(eye).normalize())
+      assert.equal(ray.intersectObject(steering).length, 0, 'Tarcza ' + dial.material.name + ', pozycja ' + i)
+    }
+  }
 })

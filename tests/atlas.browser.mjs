@@ -86,12 +86,47 @@ async (page) => {
   await page.mouse.wheel(0, -153)
   check(!(await detail.isVisible()), 'Obrót wybiera część')
   await click('Przywróć widok')
-  for (const name of ['Maska', 'Drzwi', 'Bagażnik']) {
-    await click(name)
-    check(await pressed(button(name)), name)
-    await click(name)
-    check(!(await pressed(button(name))), name)
+  // Compare the body after the hinges have actually settled. Clicking
+  // twice in the same frame never exercised the end of the animation.
+  const bodyFrame = async () => {
+    await page.mouse.move(7, 14)
+    await page.waitForTimeout(1400)
+    const clip = { x: rect.x + 85, y: rect.y + 170, width: 807, height: 420 }
+    return (await page.screenshot({ clip, scale: 'css' })).toString('base64')
   }
+  const before = await bodyFrame()
+  for (const opened of [true, false]) {
+    for (const name of ['Maska', 'Drzwi', 'Bagażnik']) {
+      await click(name)
+      check((await pressed(button(name))) === opened, name)
+    }
+    if (opened) await page.waitForTimeout(1200)
+  }
+  const after = await bodyFrame()
+  const changed = await page.evaluate(
+    async (images) => {
+      const read = async (data) => {
+        const img = new Image()
+        img.src = 'data:image/png;base64,' + data
+        await img.decode()
+        const canvas = new OffscreenCanvas(img.width, img.height)
+        const context = canvas.getContext('2d')
+        context.drawImage(img, 0, 0)
+        return context.getImageData(0, 0, img.width, img.height).data
+      }
+      const [a, b] = await Promise.all(images.map(read))
+      let count = 0
+      for (let i = 0; i < a.length; i += 4) {
+        if (
+          Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > 12
+        )
+          count++
+      }
+      return count
+    },
+    [before, after],
+  )
+  check(changed < 100, 'Zmiana obrysu po zamknięciu paneli w pikselach: ' + changed)
   await spread()
   const rows = page.locator('.row')
   const groups = (await rows.allInnerTexts()).slice(1)
@@ -132,7 +167,8 @@ async (page) => {
   // also catches meshes attached to the wrong part during batching.
   const inspected = []
   for (const [view, u, v, name] of [
-    ['Kabina', 0.25, 0.585, 'Kierownica i kolumna'],
+    ['Kabina', 0.36, 0.48, 'Kierownica i kolumna'],
+    ['Kabina', 0.412, 0.316, 'Deska rozdzielcza'],
     ['Podwozie', 0.68, 0.54, 'Zbiornik paliwa'],
     ['Komora silnika', 0.45, 0.42, 'Pokrywa zaworów'],
   ]) {
@@ -245,7 +281,7 @@ async (page) => {
   try {
     await fallback.addInitScript(() => {
       const original = HTMLCanvasElement.prototype.getContext
-      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
         return type.startsWith('webgl') ? null : original.call(this, type, ...args)
       }
     })
@@ -259,5 +295,5 @@ async (page) => {
     await fallback.close()
   }
   check(!errors.length, errors.join(', '))
-  return { total, picked, tapped, inspected, groups, views, lessons }
+  return { total, changed, picked, tapped, inspected, groups, views, lessons }
 }

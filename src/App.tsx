@@ -256,6 +256,13 @@ function Dialog({
             <a href="https://www.youtube.com/watch?v=DJ9gs_lfV0U" target="_blank" rel="noreferrer">
               Test Drive Hero · przód i kokpit sedana 2.2 Di z 2002 r. <ArrowUpRight />
             </a>
+            <a
+              href="https://www.km77.com/coches/nissan/almera/2000/5-puertas/luxury/almera-22di-luxury-5p-grupo-largo/imagenes"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Nissan w km77 · kabina i nadwozie 2.2 Di Luxury z lat 2000–2001 <ArrowUpRight />
+            </a>
             <a href={interior} target="_blank" rel="noreferrer">
               Autozine · wygląd kabiny N16, wersja 1.5 <ArrowUpRight />
             </a>

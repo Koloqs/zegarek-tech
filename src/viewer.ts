@@ -5,7 +5,7 @@ import { builder, front, rear, type Part, type System } from './model.ts'
 import { bodywork } from './body.ts'
 import { chassis } from './chassis.ts'
 import { engine } from './engine.ts'
-import { cabin } from './cabin.ts'
+import { cabin, driverEye } from './cabin.ts'
 
 export const views = {
   Perspektywa: [-7.74, 2.09, 8.12],
@@ -36,11 +36,13 @@ function environment() {
       // A soft horizon, large luminous ceiling and narrow kicker lights.
       const band = (centre: number, spread: number) => Math.exp(-(((t - centre) / spread) ** 2))
       const strip = Math.cos(8 * Math.PI * u) ** 16
+      const panel = Math.exp(-((Math.sin(4 * Math.PI * (u + 0.031)) / 0.67) ** 8))
       const l =
         0.14 +
         0.25 * band(0.31, 0.126) +
-        0.73 * band(0.83, 0.245) +
-        1.88 * band(0.651, 0.054) * (0.56 + 0.44 * Math.cos(3 * Math.PI * u) ** 2) +
+        0.58 * band(0.83, 0.245) +
+        1.26 * band(0.651, 0.054) * (0.56 + 0.44 * Math.cos(3 * Math.PI * u) ** 2) +
+        panel * (6.2 * band(0.715, 0.026) + 3.8 * band(0.566, 0.014)) +
         strip * (2.45 * band(0.482, 0.069) + 1.16 * band(0.315, 0.045))
       data.set([l, l * 0.994, l * 0.989, 1], (y * 512 + x) * 4)
     }
@@ -207,8 +209,12 @@ export function viewer(
           const { axis, angle } = p.hinge
           const end = settings.opened.includes(p.name) && !settings.isolated ? angle : 0
           const diff = end - p.group.rotation[axis]
-          if (Math.abs(diff) > 0.0008) animating = true
-          p.group.rotation[axis] += diff * factor
+          // Snap the last fraction of a degree too. Even a small residual
+          // hinge angle separates the bonnet from the wing when closed.
+          if (Math.abs(diff) > 0.0008) {
+            animating = true
+            p.group.rotation[axis] += diff * factor
+          } else p.group.rotation[axis] = end
         }
       }
       dirty = animating
@@ -237,14 +243,21 @@ export function viewer(
     inspection.intensity = cabinView ? 0.63 : currentView === 'Komora silnika' ? 0.68 : 0
     const underside = currentView === 'Podwozie'
     scene.environmentIntensity = cabinView
-      ? 0.48
+      ? 0.57
       : currentView === 'Komora silnika'
-        ? 0.61
+        ? 0.69
         : underside
           ? 0.67
           : 0.83
     fill.position.set(-1, -4, underside ? 3.4 : 1)
     fill.intensity = underside ? 2 : cabinView ? 0.12 : 0.49
+    // Keep near-field access inside the cabin, but recover depth precision
+    // when viewing millimetre-wide panel joints from across the studio.
+    const near = T.MathUtils.clamp((camera.position.length() - 5) * 0.1, 0.014, 0.55)
+    if (camera.near !== near) {
+      camera.near = near
+      camera.updateProjectionMatrix()
+    }
     contacts.prepare(!settings.xray && !moving && !animating && !spinning && !navigating)
     renderer.render(scene, camera)
     if (animating || moving || spinning) request()
@@ -295,10 +308,10 @@ export function viewer(
     currentView = view ?? 'Perspektywa'
     if (view === 'Kabina') {
       const portrait = camera.aspect < 0.86
-      target.set(-0.55, 0.513, portrait ? 0.269 : 0.144)
-      destination.set(0.199, 0.949, 0.274)
+      target.set(-0.55, 0.584, portrait ? 0.25 : 0.177)
+      destination.set(...driverEye)
       // Maintain enough horizontal coverage for the steering wheel on phones.
-      camera.fov = portrait ? Math.min(115, T.MathUtils.radToDeg(2 * Math.atan(0.81 / camera.aspect))) : 72
+      camera.fov = portrait ? Math.min(115, T.MathUtils.radToDeg(2 * Math.atan(0.81 / camera.aspect))) : 77
     } else if (view === 'Komora silnika') {
       target.set(-1.426, 0.68, 0)
       destination
