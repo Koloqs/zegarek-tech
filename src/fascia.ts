@@ -6,12 +6,22 @@ type Patch = (u: number, v: number, depth: number) => Point
 // Sample all four borders on the same surface as the insert. Closed
 // perimeters keep the bevel continuous around the ends of the trim.
 export function fascia(b: Builder) {
-  const { part, box, grid, pipe, chrome, black, trim, steel, body, alloy, badge, red, lens, amber, oval } = b
+  const { part, box, grid, pipe, chrome, black, trim, body, alloy, badge, red, lens, oval } = b
   const reflector = paint('#d7dadc', 0.145, 0.83)
   const crystal = paint('#dbedef', 0.123, 0.24)
   crystal.transparent = true
   crystal.opacity = 0.18
   crystal.depthWrite = false
+  const lampSeal = paint('#373a3a', 0.64, 0.08)
+  const lampBed = paint('#9ba1a2', 0.26, 0.68)
+  const lampSilver = paint('#aeb6b5', 0.208, 0.74)
+  const lampCap = paint('#6b6d69', 0.29, 0.55)
+  const lampAmber = paint('#e18834', 0.29, 0.28)
+  const lampCover = paint('#f4f3ef', 0.123, 0.06)
+  lampCover.transparent = true
+  lampCover.opacity = 0.15
+  lampCover.depthWrite = false
+  lampCover.forceSinglePass = true
   const ruby = paint('#89071a', 0.19, 0.25)
   const outline = (map: Patch, depth: number, r: number, mat = trim) => {
     const points: Point[] = []
@@ -30,7 +40,7 @@ export function fascia(b: Builder) {
       'bt',
       [face * 0.79, -0.08, 0],
     )
-    const join = frontEnd ? 0.195 : 0.517
+    const join = 0.5145
     const shell = (u: number, v: number) => {
       const t = 2 * u - 1
       return wrap(frontEnd, t, mix(0.195, frontEnd ? frontLine(t) : join, v))
@@ -102,11 +112,7 @@ export function fascia(b: Builder) {
         outline(fog, 0.008, 0.004)
       }
     } else {
-      pipe(
-        trim,
-        0.002,
-        Array.from({ length: 81 }, (_, i) => wrap(false, i / 40 - 1, 0.516, 0.001)),
-      )
+      grid(lampSeal, 128, 3, (u, v) => wrap(false, 2 * u - 1, mix(join, 0.517, v)))
     }
     for (const s of sides) {
       const strip: Patch = (u, v, d) => {
@@ -119,8 +125,9 @@ export function fascia(b: Builder) {
         return wrap(frontEnd, s * t, y, d)
       }
       const pad = frontEnd ? trim : body
+      const bulge = frontEnd ? 0.011 : 0.018
       grid(pad, 60, 12, (u, v) =>
-        strip(u, v, 0.0015 + 0.018 * (Math.sin(v * Math.PI) * Math.sin(u * Math.PI)) ** 0.35),
+        strip(u, v, 0.0015 + bulge * (Math.sin(v * Math.PI) * Math.sin(u * Math.PI)) ** 0.35),
       )
       outline(strip, 0.001, 0.0016, trim)
     }
@@ -135,76 +142,81 @@ export function fascia(b: Builder) {
     )
     for (const s of sides) {
       if (frontEnd) {
-        // One faceted reflector under a continuous lens, plus an outer indicator.
+        // Sweep from the grille-side corner into the shorter turn-signal tip.
         const lamp: Patch = (u, v, d) => {
-          const t = mix(0.423 + 0.068 * v + 0.016 * (v * 2 - 1) ** 6, 1.063 - 0.062 * (v * 2 - 1) ** 4, u)
-          const lower = 0.53 + 0.018 * u + 0.041 * u ** 5
-          const upper = frontLine(Math.min(t, 1)) - 0.008 + 0.026 * Math.max(0, t - 1)
+          const edge = 2 * v - 1
+          const t = mix(
+            0.447 + 0.064 * v + 0.019 * edge ** 8,
+            1.095 - 0.036 * edge ** 4 - 0.013 * edge ** 10,
+            u,
+          )
+          const lower = 0.544 + 0.030 * u + 0.046 * u ** 5
+          const upper =
+            frontLine(Math.min(t, 0.895)) - 0.007 -
+            0.043 * smooth((t - 0.895) / 0.2) - 0.008 * smooth((u - 0.8) / 0.2)
           return wrap(true, s * t, mix(lower, upper, v), d)
         }
-        grid(trim, 54, 22, (u, v) => lamp(u, v, 0.0035))
-        grid(reflector, 96, 24, (u, v) => {
-          const x = 2 * u - 1,
-            h = 2 * v - 1
-          const grooves = 0.0017 * Math.cos(u * 106) * (0.35 + Math.abs(h)) + 0.0012 * Math.cos(v * 37)
-          return lamp(
-            0.012 + 0.976 * u,
-            0.032 + 0.936 * v,
-            0.0065 + 0.0013 * (x * x + h * h) + grooves * 0.52,
-          )
-        })
-        // Fluted rectangular reflector under one continuous lens.
-        const bowl = (u: number, v: number, depth: number) => {
-          const x = 2 * u - 1,
-            h = 2 * v - 1
-          const reach = 1 - 0.129 * h ** 6
-          return lamp(0.36 + x * 0.316 * reach, 0.5 + 0.422 * h, depth)
-        }
-        grid(chrome, 86, 32, (u, v) => {
-          const x = 2 * u - 1,
-            h = 2 * v - 1
-          const relief = 0.00058 * Math.cos(88 * u + 2.4 * h * x) + 0.00038 * Math.sin(37 * v + 3 * x * x)
-          return bowl(u, v, 0.0105 + 0.0058 * x * x + 0.004 * h * h + relief)
-        })
-        for (let j = 1; j <= 20; j++) {
-          const u = j / 21
-          for (const v of [0.048, 0.779]) {
-            grid(alloy, 2, 4, (a, h) =>
-              bowl(u + (a - 0.5) * 0.0046, v + 0.165 * h, 0.018 + 0.003 * (2 * h - 1) ** 2),
-            )
+        const bed: Patch = (u, v, d) => lamp(mix(0.012, 0.988, u), mix(0.019, 0.981, v), d)
+        grid(lampSeal, 66, 26, (u, v) => lamp(u, v, 0.004))
+        grid(lampBed, 66, 26, (u, v) => bed(u, v, 0.008))
+
+        // Shallow formed reflectors share the lens with the clear indicator.
+        // The small inner cell and wider main cell pick up different highlights.
+        for (const [start, end, flutes] of [[0.024, 0.25, 4], [0.252, 0.747, 7]]) {
+          const bowl: Patch = (u, v, d) => {
+            const h = 2 * v - 1
+            const inset = 0.064 * h ** 4
+            return bed(mix(start, end, mix(inset, 1 - inset, u)), mix(0.065, 0.944, v), d)
           }
+          grid(lampSilver, flutes * 12, 24, (u, v) => {
+            const x = 2 * u - 1
+            const h = 2 * v - 1
+            const ribs = Math.cos(2 * Math.PI * flutes * u + 1.5 * x * h * h)
+            const steps = 0.0009 * Math.sin(3 * Math.PI * v + 1.8 * u) * (1 - 0.65 * x * x)
+            const depth =
+              0.0105 + 0.0042 * x * x + 0.005 * h * h + steps + 0.00063 * ribs * (0.4 + 0.6 * h * h)
+            return bowl(u, v, depth)
+          })
+          grid(reflector, 38, 12, (u, v) => {
+            const fluting = 0.00052 * Math.cos(u * 72) + 0.00026 * Math.cos(v * 18)
+            const height = mix(0.026, 0.203, v) + 0.024 * Math.sin(u * Math.PI)
+            return bowl(mix(0.05, 0.95, u), height, 0.020 + fluting)
+          })
+          // A spun reflector has radial facets around a recessed bulb shield.
+          // Sample the housing surface so the rings follow the swept corner.
+          const socket = (a: number, radius: number, depth: number) =>
+            bowl(0.51 + 0.36 * radius * Math.cos(a), 0.56 + 0.34 * radius * Math.sin(a), depth)
+          grid(reflector, 120, 18, (u, v) => {
+            const a = u * 2 * Math.PI
+            const r = mix(0.18, 1, v)
+            return socket(a, r, 0.014 + 0.0065 * r * r + 0.00042 * r * Math.cos(24 * a))
+          })
+          for (const [radius, material] of [[0.21, lampBed], [0.30, chrome], [0.96, lampSilver]] as const)
+            grid(material, 72, 6, (u, v) => socket(
+              u * 2 * Math.PI, radius + 0.036 * Math.cos(v * Math.PI),
+              0.0146 + 0.0065 * radius ** 2 + 0.0014 * Math.sin(v * Math.PI),
+            ))
+          const capSize = (end - start) * 0.034
+          oval(lampCap, bowl(0.51, 0.56, 0.017), [0.004, 0.011, capSize])
+          oval(alloy, bowl(0.51, 0.56, 0.020), [0.0022, 0.008, capSize * 0.78])
         }
-        outline(bowl, 0.018, 0.0018, steel)
-        oval(steel, bowl(0.457, 0.438, 0.013), [0.012, 0.025, 0.031])
-        oval(chrome, bowl(0.457, 0.438, 0.018), [0.007, 0.019, 0.026])
-        pipe(steel, 0.0022, [bowl(0.457, 0.08, 0.019), bowl(0.457, 0.44, 0.02)])
-        pipe(
-          trim,
-          0.0026,
-          Array.from({ length: 16 }, (_, i) => lamp(0.707, i / 15, 0.019)),
+        grid(lampBed, 4, 22, (u, v) => bed(mix(0.746, 0.758, u), mix(0.028, 0.972, v), 0.015))
+        const signal: Patch = (u, v, d) => bed(mix(0.759, 0.984, u), mix(0.039, 0.961, v), d)
+        grid(lampSilver, 65, 16, (u, v) =>
+          signal(u, v, 0.011 + 0.003 * (2 * v - 1) ** 2 + 0.00034 * Math.cos(u * 20 * Math.PI) + 0.00032 * Math.sin(v * 24)),
         )
-        for (let j = 0; j < 12; j++) {
-          const u = 0.726 + j * 0.023
-          pipe(alloy, 0.0011, [lamp(u, 0.032, 0.016), lamp(u, 0.48, 0.019), lamp(u, 0.968, 0.016)], 5)
-        }
-        oval(amber, lamp(0.795, 0.46, 0.012), [0.011, 0.024, 0.017])
-        for (let j = 0; j < 20; j++) {
-          const u = 0.025 + j * 0.034
-          pipe(alloy, 0.00065, [lamp(u, 0.025, 0.016), lamp(u, 0.114, 0.021)], 3)
-        }
-        grid(crystal, 60, 26, (u, v) =>
-          lamp(u, v, 0.02 + 0.019 * (Math.sin(u * Math.PI) * Math.sin(v * Math.PI)) ** 0.55),
-        )
-        // Return the deeper lens to the seal. Otherwise its rim floats
-        // in front of the housing when seen from the side.
+        oval(lampAmber, signal(0.42, 0.49, 0.016), [0.007, 0.016, 0.012])
+
+        // One shallow outer lens and a dark gasket seated against the body.
+        grid(lampCover, 66, 26, (u, v) => {
+          const crown = Math.sin(Math.PI * u) * Math.sin(Math.PI * v)
+          return lamp(u, v, 0.021 + 0.009 * crown)
+        })
         for (const edge of [0, 1]) {
-          grid(crystal, 60, 2, (u, v) => lamp(u, edge, mix(0.011, 0.02, v)))
-          grid(crystal, 26, 2, (u, v) => lamp(edge, u, mix(0.011, 0.02, v)))
-        }
-        outline(lamp, 0.011, 0.0042)
-        for (const end of [0, 1]) {
-          grid(trim, 48, 3, (u, v) => lamp(u, end, mix(-0.003, 0.011, v)))
-          grid(trim, 24, 3, (u, v) => lamp(end, u, mix(-0.003, 0.011, v)))
+          grid(lampSeal, 66, 3, (u, v) => lamp(u, edge, mix(-0.002, 0.012, v)))
+          grid(lampSeal, 26, 3, (u, v) => lamp(edge, u, mix(-0.002, 0.012, v)))
+          grid(lampCover, 66, 2, (u, v) => lamp(u, edge, mix(0.012, 0.016, v)))
+          grid(lampCover, 26, 2, (u, v) => lamp(edge, u, mix(0.012, 0.016, v)))
         }
       } else {
         const lamp: Patch = (u, v, d) => {

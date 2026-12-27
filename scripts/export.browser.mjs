@@ -1,20 +1,17 @@
 // oxlint-disable-next-line no-unused-expressions -- invoked through Playwright CLI
 async (page) => {
-  await page.reload()
+  await page.waitForLoadState('networkidle')
   const download = page.waitForEvent('download', { timeout: 60000 })
-  const count = await page.evaluate(async () => {
+  const car = new URL(page.url()).searchParams.get('car') === 'c3' ? 'C3' : 'Almera'
+  const count = await page.evaluate(async (vehicle) => {
     const { GLTFExporter } = await import('/node_modules/three/examples/jsm/exporters/GLTFExporter.js')
-    const { builder } = await import('/src/model.ts')
-    const build = builder()
-    for (const [name, value] of Object.entries(build)) if (value.isMaterial) value.name = name
-    for (const [file, name] of [
-      ['body', 'bodywork'],
-      ['chassis', 'chassis'],
-      ['engine', 'engine'],
-      ['cabin', 'cabin'],
-    ])
-      (await import('/src/' + file + '.ts'))[name](build)
-    const { root, parts, atlas } = build.finish()
+    const { assemble } = await import('/src/assembly.ts')
+    let shell
+    if (vehicle === 'C3') {
+      const { GLTFLoader } = await import('/node_modules/three/examples/jsm/loaders/GLTFLoader.js')
+      shell = (await new GLTFLoader().loadAsync('./c3.glb')).scene
+    }
+    const { root, parts, atlas } = assemble(shell)
     for (const p of parts) {
       p.group.userData.system = p.system
       p.group.children.forEach((m, i) => {
@@ -24,12 +21,12 @@ async (page) => {
     const data = await new GLTFExporter().parseAsync(root, { binary: true })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([data], { type: 'model/gltf-binary' }))
-    link.download = 'Almera.glb'
+    link.download = vehicle + '.glb'
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 10000)
     atlas.dispose()
     return parts.length
-  })
-  await (await download).saveAs('.dream-loop/Almera.glb')
+  }, car)
+  await (await download).saveAs('.dream-loop/' + car + '.glb')
   return count
 }

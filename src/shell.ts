@@ -13,9 +13,9 @@ export const belt = (x: number) =>
   ])
 const width = (x: number) =>
   profile(x, [
-    [-1.85, 0.748],
-    [-1.812, 0.769],
-    [-1.764, 0.786],
+    [-1.85, 0.744],
+    [-1.812, 0.766],
+    [-1.764, 0.784],
     [-1.68, 0.802],
     [-1.38, 0.839],
     [-0.75, 0.851],
@@ -80,13 +80,13 @@ export const smooth = (x: number) => {
 // t=1 the join with the fender. Lamp and moulding offsets are measured
 // along the outward normal so they follow the body around the corner.
 const noseDepth = [
-  [0.195, 0.191],
-  [0.228, 0.221],
-  [0.265, 0.226],
-  [0.311, 0.207],
-  [0.368, 0.233],
-  [0.45, 0.272],
-  [0.496, 0.269],
+  [0.195, 0.179],
+  [0.228, 0.215],
+  [0.265, 0.222],
+  [0.311, 0.213],
+  [0.368, 0.234],
+  [0.45, 0.266],
+  [0.496, 0.264],
   [0.537, 0.248],
   [0.587, 0.217],
   [0.76, 0.154],
@@ -152,7 +152,7 @@ export function bonnet(u: number, t: number): Point {
   const bulge = 0.018 * Math.sin(Math.PI * u) * (1 - p * p)
   const rib = 0.004 * Math.exp(-(((p - 0.736) / 0.066) ** 2)) * Math.sin(u * Math.PI)
   const brow = mix(y0, 0.742 + 0.028 * p * p, 1 - (1 - u) ** 13)
-  const lift = 0.024 * (1 - (1 - u) ** 14) * (1 - u)
+  const lift = 0.016 * (1 - (1 - u) ** 14) * (1 - u)
   const outer = mix(mix(frontLine(1), 0.77, 1 - (1 - u) ** 13), belt(-0.793) + 0.028, rise) + lift
   const y = mix(brow, endY, rise) + bulge + rib * (1 - roll) + lift + roll * (edgeY - outer)
   const x = mix(x0, -0.793 - 0.069 * (1 - t * t), u) - 0.041 * (1 - u) ** 2 * (1 - (1 - u) ** 16) * (1 - roll)

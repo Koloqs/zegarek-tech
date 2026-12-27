@@ -22,6 +22,7 @@ export function bodywork(b: Builder) {
   // Match the exact belt and sill rows used by the painted panels. A shallow
   // bevel keeps the door reveal visible edge-on without a protruding tube.
   const revealFinish = paint('#49484a', 0.72, 0)
+  const panelSeam = paint('#696c6d', 0.68, 0.03)
   function doorReveal(s: number, x: number) {
     const strip = (low: number, high: number, rows: number) => {
       grid(revealFinish, 4, rows, (u, v) => {
@@ -74,15 +75,11 @@ export function bodywork(b: Builder) {
     const reveal = hoodSplit + 0.006
     grid(revealFinish, 58, 2, (u, v) => bonnet(u, s * mix(hoodSplit, reveal, v)))
     grid(body, 58, 18, (u, v) => bonnet(u, s * mix(reveal, 1, v)))
-    pipe(
-      trim,
-      0.0019,
-      Array.from({ length: 17 }, (_, i) => {
-        const x = -1.862 + (0.366 * i) / 16,
-          y = 0.585 - (0.067 * i) / 16
-        return [x, y, s * (sideZ(x, y) + 0.001)]
-      }),
-    )
+    grid(panelSeam, 34, 3, (u, v) => {
+      const x = mix(-1.85, -1.498, u)
+      const y = mix(0.591, 0.519, u) + 0.009 * u * (1 - u) + 0.0028 * (v - 0.5)
+      return [x, y, s * (sideZ(x, y) + 0.0013)]
+    })
     oval(trim, [-0.961, 0.743, 0.848 * s], [0.047, 0.025, 0.011])
     oval(amber, [-0.961, 0.743, 0.849 * s], [0.043, 0.021, 0.012])
     sidePart('Błotnik tylny ' + side, 'Łączy bok nadwozia ze słupkiem tylnym i otacza wnękę koła.', [
@@ -91,15 +88,11 @@ export function bodywork(b: Builder) {
       0.59 * s,
     ])
     sideSkin(s, 1.285, 1.91)
-    pipe(
-      trim,
-      0.003,
-      Array.from({ length: 15 }, (_, i) => {
-        const x = mix(1.615, 1.91, i / 14),
-          y = 0.516
-        return [x, y, s * (sideZ(x, y) + 0.002)]
-      }),
-    )
+    grid(panelSeam, 30, 3, (u, v) => {
+      const x = mix(1.618, 1.91, u)
+      const y = 0.516 + 0.003 * (v - 0.5)
+      return [x, y, s * (sideZ(x, y) + 0.0011)]
+    })
     if (s > 0) {
       // Flush fuel flap on the left quarter, projected onto the wing.
       const flap: Point[] = []
@@ -414,11 +407,6 @@ export function bodywork(b: Builder) {
     }
     sidePart('Próg ' + side, 'Usztywnia dolną krawędź otworów drzwiowych.', [0, -0.31, s * 0.54])
     box(body, [0.05, 0.192, s * 0.772], [1.85, 0.069, 0.085], 0.029)
-    pipe(trim, 0.003, [
-      [-0.853, 0.216, s * 0.808],
-      [0, 0.216, s * 0.808],
-      [0.95, 0.216, s * 0.808],
-    ])
   }
   sidePart(
     'Dach i słupki',
@@ -430,18 +418,18 @@ export function bodywork(b: Builder) {
       t = v * 2 - 1
     return [
       x - 0.047 * (1 - t * t) * (1 - u) ** 6,
-      roofY(x) + mix(0.014, 0.021, u) * (1 - t * t) + 0.031 * Math.sin(u * Math.PI) * (1 - t ** 10),
+      roofY(x) + mix(0.014, 0.021, u) * (1 - t * t) + 0.024 * Math.sin(u * Math.PI) * (1 - t ** 10),
       roofZ(x) * t,
     ]
   }
   // The gutter insert occupies its own strip of the roof surface.
-  grid(body, 72, 56, (u, v) => roof(u, mix(0.038, 0.962, v)))
+  grid(body, 72, 56, (u, v) => roof(u, mix(0.037, 0.963, v)))
   for (const s of sides) {
-    grid(trim, 72, 3, (u, v) => {
-      const [x, y, z] = roof(u, 0.5 + s * mix(0.462, 0.47, v))
+    grid(revealFinish, 72, 3, (u, v) => {
+      const [x, y, z] = roof(u, 0.5 + s * mix(0.463, 0.469, v))
       return [x, y - 0.0007 * Math.sin(Math.PI * v), z]
     })
-    grid(body, 72, 6, (u, v) => roof(u, 0.5 + s * mix(0.47, 0.5, v)))
+    grid(body, 72, 6, (u, v) => roof(u, 0.5 + s * mix(0.469, 0.5, v)))
     grid(body, 60, 8, (u, v) => {
       const x = mix(-0.155, 1.285, u),
         y = mix(doorTop(x), roofY(x), v)
@@ -597,16 +585,13 @@ export function bodywork(b: Builder) {
     const [x, y, z] = bonnet(0.095 + 0.78 * u, (v - 0.5) * 1.41)
     return [x, y - 0.012, z]
   })
-  // Rolled leading edge and the continuous reveal around the bonnet.
-  grid(body, 108, 5, (u, v) => {
+  // Paint and reveal meet along the same rolled leading edge.
+  const hoodLip = (u: number, v: number): Point => {
     const [x, y, z] = bonnet(0, hoodSplit * (2 * u - 1))
-    return [x - 0.003 * Math.sin(v * Math.PI), y - 0.006 * v, z]
-  })
-  pipe(
-    trim,
-    0.0024,
-    Array.from({ length: 105 }, (_, i) => bonnet(0, hoodSplit * (i / 52 - 1))),
-  )
+    return [x - 0.003 * Math.sin(v * Math.PI), y - 0.007 * v, z]
+  }
+  grid(body, 108, 4, (u, v) => hoodLip(u, 0.64 * v))
+  grid(panelSeam, 108, 3, (u, v) => hoodLip(u, mix(0.64, 1, v)))
   for (const s of sides) {
     oval(black, bonnet(0.884, s * 0.462), [0.014, 0.006, 0.009])
   }
@@ -659,11 +644,14 @@ export function bodywork(b: Builder) {
   for (const end of [0, 1]) {
     for (const vertical of [false, true]) {
       const along = (t: number): Point => (vertical ? rearWindow(end, t) : rearWindow(t, end))
-      grid(body, 32, 6, (t, v) => {
+      const surround = (t: number, v: number): Point => {
         const inner = along(t),
           outer = vertical ? hatch(end, t) : hatch(t, end)
         return [mix(inner[0], outer[0], v), mix(inner[1], outer[1], v), mix(inner[2], outer[2], v)]
-      })
+      }
+      const seam = vertical ? 1 : end ? 0.943 : 0.953
+      grid(body, 48, 6, (u, v) => surround(u, seam * v))
+      if (!vertical) grid(panelSeam, 48, 3, (u, v) => surround(u, mix(seam, 1, v)))
       pipe(
         trim,
         0.009,
@@ -677,11 +665,6 @@ export function bodywork(b: Builder) {
       body,
       0.005,
       Array.from({ length: 20 }, (_, i) => hatch(end, i / 19)),
-    )
-    pipe(
-      trim,
-      0.005,
-      Array.from({ length: 25 }, (_, i) => hatch(i / 24, end)),
     )
   }
   pipe(trim, 0.009, [hatch(0.52, 0.04), hatch(0.42, 0.135), hatch(0.19, 0.178)])

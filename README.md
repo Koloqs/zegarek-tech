@@ -1,4 +1,15 @@
-# Nissan Almera N16 · atlas 3D
+# Atlas 3D · Nissan Almera N16 i Citroën C3 I
+
+Domyślnie otwiera się Almera. Przełącznik w nagłówku prowadzi do `?car=c3`, a `?car=c3#studio` otwiera galerię C3. Wersja C3 1.4 HDi 68 KM z lat 2002–2005 to rekonstrukcja edukacyjna. Nadwozie, cyfrowy zestaw wskaźników, napęd rozrządu i układ wtryskowy są charakterystyczne dla tego wariantu. Część geometrii podwozia, foteli i osprzętu jest wspólna dla obu modeli i dopasowana do przybliżonych wymiarów. Atlas nie zastępuje instrukcji napraw.
+
+## Odtworzenie C3
+
+1. W katalogu projektu utwórz `.dream-loop` i wykonaj `blender -b --factory-startup --python-exit-code 1 --python scripts/c3_body.py`. Powstaną `public/c3.glb` i `.dream-loop/C3-Body.blend`. Sektor kołpaka można odtworzyć przez `blender -b --factory-startup --python scripts/wheel_cover.py`.
+2. Otwórz wersję deweloperską pod adresem `/?car=c3` w Playwright CLI. Uruchom kolejno `scripts/export.browser.mjs` i `scripts/catalog.browser.mjs` zgodnie z poleceniami poniżej. Skrypty rozpoznają wybrany model po adresie.
+3. Uruchom `blender -b --factory-startup --python-exit-code 1 --python scripts/studio.py -- C3-studio 2240 24`. Powstanie kompletna scena `.dream-loop/C3-Studio.blend`. Dla kadrów `C3-cabin`, `C3-engine` i `C3-chassis` użyj szerokości 1600. Przekonwertuj obrazy PNG na WebP o jakości 94 w `public` z nazwami zapisanymi małymi literami.
+
+## Nissan Almera N16
+
 
 [zegarek.tech](https://zegarek.tech/) · React, TypeScript, Vite i Three.js. Działa w przeglądarce z WebGL 2. Scena powstaje lokalnie w przeglądarce, bez serwera aplikacji i bez pobierania modeli z zewnętrznych usług.
 

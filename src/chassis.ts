@@ -1,6 +1,8 @@
+import * as T from 'three'
+import sector from './wheelCover.json' with { type: 'json' }
 import { front, rear, sides, type Builder, type Point } from './model.ts'
 
-export function chassis(b: Builder) {
+export function chassis(b: Builder, c3 = false) {
   const {
     part,
     box,
@@ -28,7 +30,7 @@ export function chassis(b: Builder) {
       part(
         'Zawieszenie',
         'Koło · ' + label,
-        'Opona przenosi siły między drogą a autem. Dla hatchbacka przyjęto ogumienie 185/65 R15 i poglądowy wzór kołpaka.',
+        c3 ? 'Opona 175/65 R14 przenosi siły między nawierzchnią a kołem.' : 'Opona przenosi siły między drogą a autem. Dla hatchbacka przyjęto ogumienie 185/65 R15 i poglądowy wzór kołpaka.',
         'gi#page=43',
         [x * 0.23, -0.14, s * 1.14],
       )
@@ -71,118 +73,143 @@ export function chassis(b: Builder) {
       cylinder(black, [x + 0.157, 0.311 + 0.072, outward(0.091)], 0.006, 0.028, 'z', 12)
       ring(steel, [x + 0.157, 0.311 + 0.072, outward(0.104)], 0.005, 0.0015)
       cylinder(alloy, [x, 0.311, outward(0.076)], 0.079, 0.039, 'z')
-      // Sculpted five-spoke wheel cover over a steel rim.
-      cylinder(trim, [x, 0.311, outward(0.059)], 0.183, 0.013, 'z', 56)
-      for (let j = 0; j < 12; j++) {
-        const a = (j * Math.PI) / 6
-        cylinder(
-          black,
-          [x + 0.153 * Math.cos(a), 0.311 + 0.153 * Math.sin(a), outward(0.067)],
-          0.022,
-          0.003,
-          'z',
-          20,
-        )
-      }
-      for (let j = 0; j < 5; j++) {
-        const spoke = (u: number, v: number, depth = 0): Point => {
-          const t = v * 2 - 1
-          const a =
-            (j * Math.PI * 2) / 5 +
-            t * (0.629 - 0.405 * Math.sin(u * Math.PI) ** 0.36 - 0.04 * Math.sin(u * Math.PI * 2))
-          const r = 0.06 + 0.129 * u
-          const crown = 0.009 * Math.sin(u * Math.PI)
-          const bevel = 0.007 * (1 - Math.sqrt(Math.max(0, 1 - t ** 6)))
-          return [
-            x + r * Math.cos(a),
-            0.311 + r * Math.sin(a),
-            outward(0.098 - 0.007 * u + crown - bevel - depth),
-          ]
+      if (c3) {
+        cylinder(black, [x, 0.311, outward(0.071)], 0.186, 0.012, 'z', 64)
+        for (let j = 0; j < 16; j++) {
+          const geo = new T.BufferGeometry()
+          geo.setAttribute('position', new T.Float32BufferAttribute(sector.positions, 3))
+          geo.setIndex(sector.indices.slice())
+          geo.computeVertexNormals()
+          geo.rotateZ(j * Math.PI / 8)
+          if (s < 0) geo.rotateY(Math.PI)
+          b.mesh(geo, alloy, center)
         }
-        grid(alloy, 26, 18, spoke)
-        for (const v of [0, 1]) grid(steel, 26, 3, (u, h) => spoke(u, v, h * 0.017))
-      }
-      for (let j = 0; j < 4; j++) {
-        const a = (j * Math.PI) / 2 + 0.785
-        const p: Point = [x + 0.051 * Math.sin(a), 0.311 + 0.051 * Math.cos(a), outward(0.1)]
-        cylinder(trim, p, 0.013, 0.006, 'z')
-        cylinder(chrome, p, 0.009, 0.012, 'z', 6)
-      }
-      ring(alloy, [x, 0.311, outward(0.094)], 0.185, 0.004)
-      ring(steel, [x, 0.311, outward(0.095)], 0.075, 0.0015)
-      ring(trim, [x, 0.311, outward(0.097)], 0.035, 0.0016)
-      ring(chrome, [x, 0.311, outward(0.1)], 0.031, 0.003)
-      box(steel, [x, 0.311, outward(0.1)], [0.065, 0.016, 0.005])
-      b.badge(
-        'NISSAN',
-        [x, 0.311, outward(0.104)],
-        [0, 0.014, 0.062],
-        false,
-        '#62605e',
-        '#fafafa',
-        false,
-        s > 0 ? 0 : Math.PI,
-      )
-      part(
-        'Hamulce',
-        'Tarcza hamulcowa · ' + label,
-        'Obraca się z piastą. Tarcie klocków o jej powierzchnie zamienia energię ruchu w ciepło.' +
-          (leading ? ' Kanały między powierzchniami roboczymi ułatwiają chłodzenie.' : ''),
-        leading ? 'br#page=27' : 'br#page=35',
-        [x * 0.08, 0, s * 0.71],
-      )
-      if (leading) {
-        for (const sign of sides) cylinder(steel, [x, 0.311, z + sign * 0.009], 0.135, 0.006, 'z', 64)
-        for (let i = 0; i < 32; i++) {
-          const a = (i * Math.PI) / 16
-          box(trim, [x + 0.103 * Math.sin(a), 0.311 + 0.103 * Math.cos(a), z], [0.004, 0.06, 0.012], 0, [
-            0,
-            0,
-            -a,
-          ])
-        }
-      } else cylinder(steel, center, 0.127, 0.013, 'z', 64)
-      const face = leading ? 0.012 : 0.0065
-      for (const sign of sides) {
-        for (const r of [0.069, 0.071, 0.089, 0.119, 0.123])
-          ring(alloy, [x, 0.311, z + face * sign], r, 0.0005)
-        for (let i = 0; i < 4; i++) {
-          const a = (i * Math.PI) / 2 + 0.785
+        cylinder(alloy, [x, 0.311, outward(0.098)], 0.045, 0.016, 'z', 48)
+        ring(steel, [x, 0.311, outward(0.106)], 0.04, 0.001)
+        for (const y of [0.304, 0.318])
+          for (const side of sides)
+            box(chrome,[x + side*0.012,y,outward(0.108)],[0.029,0.005,0.004],0.001,[0,0,-side*0.43])
+      } else {
+        // Sculpted five-spoke wheel cover over a steel rim.
+        cylinder(trim, [x, 0.311, outward(0.059)], 0.183, 0.013, 'z', 56)
+        for (let j = 0; j < 12; j++) {
+          const a = (j * Math.PI) / 6
           cylinder(
             black,
-            [x + 0.051 * Math.sin(a), 0.311 + 0.051 * Math.cos(a), z + sign * 0.026],
-            0.008,
-            0.002,
+            [x + 0.153 * Math.cos(a), 0.311 + 0.153 * Math.sin(a), outward(0.067)],
+            0.022,
+            0.003,
             'z',
-            14,
+            20,
           )
         }
+        for (let j = 0; j < 5; j++) {
+          const spoke = (u: number, v: number, depth = 0): Point => {
+            const t = v * 2 - 1
+            const a =
+              (j * Math.PI * 2) / 5 +
+              t * (0.629 - 0.405 * Math.sin(u * Math.PI) ** 0.36 - 0.04 * Math.sin(u * Math.PI * 2))
+            const r = 0.06 + 0.129 * u
+            const crown = 0.009 * Math.sin(u * Math.PI)
+            const bevel = 0.007 * (1 - Math.sqrt(Math.max(0, 1 - t ** 6)))
+            return [
+              x + r * Math.cos(a),
+              0.311 + r * Math.sin(a),
+              outward(0.098 - 0.007 * u + crown - bevel - depth),
+            ]
+          }
+          grid(alloy, 26, 18, spoke)
+          for (const v of [0, 1]) grid(steel, 26, 3, (u, h) => spoke(u, v, h * 0.017))
+        }
+        for (let j = 0; j < 4; j++) {
+          const a = (j * Math.PI) / 2 + 0.785
+          const p: Point = [x + 0.051 * Math.sin(a), 0.311 + 0.051 * Math.cos(a), outward(0.1)]
+          cylinder(trim, p, 0.013, 0.006, 'z')
+          cylinder(chrome, p, 0.009, 0.012, 'z', 6)
+        }
+        ring(alloy, [x, 0.311, outward(0.094)], 0.185, 0.004)
+        ring(steel, [x, 0.311, outward(0.095)], 0.075, 0.0015)
+        ring(trim, [x, 0.311, outward(0.097)], 0.035, 0.0016)
+        ring(chrome, [x, 0.311, outward(0.1)], 0.031, 0.003)
+        box(steel, [x, 0.311, outward(0.1)], [0.065, 0.016, 0.005])
+        b.badge(
+          'NISSAN',
+          [x, 0.311, outward(0.104)],
+          [0, 0.014, 0.062],
+          false,
+          '#62605e',
+          '#fafafa',
+          false,
+          s > 0 ? 0 : Math.PI,
+        )
       }
-      cylinder(steel, center, 0.065, 0.052, 'z')
-      cylinder(trim, center, 0.038, 0.057, 'z')
-      ring(chrome, [x, 0.311, outward(0.029)], 0.035, 0.002)
-      part(
-        'Hamulce',
-        'Zacisk i klocki · ' + label,
-        'Tłoczek pod wpływem ciśnienia płynu dociska klocki do obu stron tarczy.',
-        leading ? 'br#page=27' : 'br#page=35',
-        [x * 0.23, 0.17, s * 0.46],
-      )
-      const gap = face + 0.005
-      for (const sign of sides) {
-        box(black, [x + 0.098, 0.311, z + sign * gap], [0.041, 0.099, 0.009], 0.004)
-        box(steel, [x + 0.101, 0.311, z + sign * (gap + 0.008)], [0.046, 0.111, 0.007], 0.003)
-        box(red, [x + 0.118, 0.311 + sign * 0.048, z], [0.061, 0.026, 0.097], 0.011)
-        cylinder(alloy, [x + 0.126, 0.311 + sign * 0.049, outward(0.049)], 0.008, 0.007, 'z', 6)
-        cylinder(steel, [x + 0.112, 0.311 + sign * 0.05, outward(-0.056)], 0.009, 0.017, 'z')
+      if (c3 && !leading) {
+        part('Hamulce', 'Bęben hamulcowy · ' + label, 'Szczęki dociskane od środka do bębna spowalniają tylne koło.', 'br', [0.18, 0, s*0.71])
+        cylinder(steel, center, 0.113, 0.05, 'z', 64)
+        ring(trim,[x,0.311,outward(0.024)],0.106,0.006)
+        cylinder(alloy,[x,0.311,outward(0.026)],0.06,0.012,'z')
+      } else {
+        part(
+          'Hamulce',
+          'Tarcza hamulcowa · ' + label,
+          'Obraca się z piastą. Tarcie klocków o jej powierzchnie zamienia energię ruchu w ciepło.' +
+            (leading ? ' Kanały między powierzchniami roboczymi ułatwiają chłodzenie.' : ''),
+          leading ? 'br#page=27' : 'br#page=35',
+          [x * 0.08, 0, s * 0.71],
+        )
+        if (leading) {
+          for (const sign of sides) cylinder(steel, [x, 0.311, z + sign * 0.009], 0.135, 0.006, 'z', 64)
+          for (let i = 0; i < 32; i++) {
+            const a = (i * Math.PI) / 16
+            box(trim, [x + 0.103 * Math.sin(a), 0.311 + 0.103 * Math.cos(a), z], [0.004, 0.06, 0.012], 0, [
+              0,
+              0,
+              -a,
+            ])
+          }
+        } else cylinder(steel, center, 0.127, 0.013, 'z', 64)
+        const face = leading ? 0.012 : 0.0065
+        for (const sign of sides) {
+          for (const r of [0.069, 0.071, 0.089, 0.119, 0.123])
+            ring(alloy, [x, 0.311, z + face * sign], r, 0.0005)
+          for (let i = 0; i < 4; i++) {
+            const a = (i * Math.PI) / 2 + 0.785
+            cylinder(
+              black,
+              [x + 0.051 * Math.sin(a), 0.311 + 0.051 * Math.cos(a), z + sign * 0.026],
+              0.008,
+              0.002,
+              'z',
+              14,
+            )
+          }
+        }
+        cylinder(steel, center, 0.065, 0.052, 'z')
+        cylinder(trim, center, 0.038, 0.057, 'z')
+        ring(chrome, [x, 0.311, outward(0.029)], 0.035, 0.002)
+        part(
+          'Hamulce',
+          'Zacisk i klocki · ' + label,
+          'Tłoczek pod wpływem ciśnienia płynu dociska klocki do obu stron tarczy.',
+          leading ? 'br#page=27' : 'br#page=35',
+          [x * 0.23, 0.17, s * 0.46],
+        )
+        const gap = face + 0.005
+        for (const sign of sides) {
+          box(black, [x + 0.098, 0.311, z + sign * gap], [0.041, 0.099, 0.009], 0.004)
+          box(steel, [x + 0.101, 0.311, z + sign * (gap + 0.008)], [0.046, 0.111, 0.007], 0.003)
+          box(red, [x + 0.118, 0.311 + sign * 0.048, z], [0.061, 0.026, 0.097], 0.011)
+          cylinder(alloy, [x + 0.126, 0.311 + sign * 0.049, outward(0.049)], 0.008, 0.007, 'z', 6)
+          cylinder(steel, [x + 0.112, 0.311 + sign * 0.05, outward(-0.056)], 0.009, 0.017, 'z')
+        }
+        box(red, [x + 0.124, 0.311, z], [0.043, 0.123, 0.093], 0.017)
+        box(red, [x + 0.105, 0.311, outward(0.037)], [0.051, 0.095, 0.023], 0.011)
+        cylinder(steel, [x + 0.106, 0.311, outward(-0.05)], 0.029, 0.049, 'z')
+        ring(trim, [x + 0.106, 0.311, outward(-0.073)], 0.025, 0.003)
+        cylinder(alloy, [x + 0.107, 0.311, outward(-0.079)], 0.009, 0.016, 'z', 6)
+        for (let i = -1; i <= 1; i++)
+          box(trim, [x + 0.104, 0.311 + 0.014 * i, outward(0.049)], [0.03, 0.004, 0.002], 0)
       }
-      box(red, [x + 0.124, 0.311, z], [0.043, 0.123, 0.093], 0.017)
-      box(red, [x + 0.105, 0.311, outward(0.037)], [0.051, 0.095, 0.023], 0.011)
-      cylinder(steel, [x + 0.106, 0.311, outward(-0.05)], 0.029, 0.049, 'z')
-      ring(trim, [x + 0.106, 0.311, outward(-0.073)], 0.025, 0.003)
-      cylinder(alloy, [x + 0.107, 0.311, outward(-0.079)], 0.009, 0.016, 'z', 6)
-      for (let i = -1; i <= 1; i++)
-        box(trim, [x + 0.104, 0.311 + 0.014 * i, outward(0.049)], [0.03, 0.004, 0.002], 0)
       part(
         'Zawieszenie',
         'Piasta · ' + label,

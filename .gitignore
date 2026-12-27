@@ -31,3 +31,5 @@ output/playwright/
 
 # Local model comparison images and design notes
 .dream-loop/
+
+__pycache__/

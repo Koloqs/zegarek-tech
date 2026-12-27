@@ -13,13 +13,14 @@ args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 view = args[0] if args else "studio"
 width = int(args[1]) if len(args) > 1 else 1120
 samples = int(args[2]) if len(args) > 2 else 12
+car = "C3" if view.lower().startswith("c3") else "Almera"
 scene = bpy.context.scene
-if "Maska / body" not in scene.objects:
+if bpy.app.background or "Maska" not in scene.objects:
     if not bpy.app.background:
         raise RuntimeError("Open the Almera export in a new scene first.")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    bpy.ops.import_scene.gltf(filepath=str(work / "Almera.glb"), import_shading="NORMALS")
+    bpy.ops.import_scene.gltf(filepath=str(work / f"{car}.glb"), import_shading="NORMALS")
 scene.render.engine = "CYCLES"
 devices = bpy.context.preferences.addons["cycles"].preferences
 for mode in ["OPTIX", "CUDA", "METAL", "HIP"]:
@@ -129,6 +130,8 @@ presets = {
     "amber": ((0.99, 0.224, 0.018), 0.23, 0.18, 0.7),
     "red": ((0.39, 0.012, 0.008), 0.235, 0.12, 0.43),
 }
+if car == "C3":
+    presets["body"] = ((0.008, 0.13, 0.43), 0.25, 0.46, 0.98, 0.000025)
 shared = {}
 for obj in list(scene.objects):
     if obj.type != "MESH":
@@ -198,7 +201,7 @@ for tire in list(scene.objects):
         continue
     center = tire.matrix_world @ (sum((Vector(c) for c in tire.bound_box), Vector()) / 8)
     side = 1 if center.y > 0 else -1
-    text = "185/65 R15"
+    text = "175/65 R14" if car == "C3" else "185/65 R15"
     for i, letter in enumerate(text):
         if letter == " ":
             continue
@@ -317,7 +320,7 @@ silk("Shoulder silk", (2.7, -3.6, 2.8), (7.5, 2.1), 4.1, (0.5, 0, 1.0))
 silk("Body sweep", (4.2, -2.8, 0.7), (5.4, 0.92), 6.7, (0, 0, 0.6))
 silk("Key reflection", (1.4, 0.67, 3.82), (3.4, 0.95), 3.8, (-1.35, 0, 0.8))
 silk("Front reflection", (-3.85, 2.85, 1.36), (2.1, 0.61), 4.1, (-1.5, 0, 0.6))
-cam = bpy.data.objects.new("Almera • studio camera", bpy.data.cameras.new("Studio"))
+cam = bpy.data.objects.new(f"{car} • studio camera", bpy.data.cameras.new("Studio"))
 scene.collection.objects.link(cam)
 scene.camera = cam
 cam.location = (-7.33, -7.05, 2.42)
@@ -360,5 +363,5 @@ elif view.endswith("chassis"):
 scene.render.filepath = str(work / (view + ".png"))
 if width >= 2000 and not view.endswith(("cabin", "engine", "chassis")):
     bpy.ops.file.pack_all()
-    bpy.ops.wm.save_as_mainfile(filepath=str(work / "Almera-Studio.blend"), compress=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(work / f"{car}-Studio.blend"), compress=True)
 bpy.ops.render.render(write_still=True)

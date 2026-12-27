@@ -27,10 +27,47 @@ import {
   Menu,
   PlayCircle,
 } from 'lucide-react'
+import type { Group, Material, Mesh, Texture } from 'three'
 import { systems, type System, type Joint } from './model.ts'
 import { viewer, views, type Viewer, type View, type Settings } from './viewer.ts'
 import { specs, interior, chapter, publications, matchQuery, sourceName } from './sources.ts'
 import Lessons from './Lessons.tsx'
+import { c3Origins, c3Specs, dieselGuide, isC3, vehicle, vehicleName } from './vehicle.ts'
+
+function VehicleSwitch() {
+  return (
+    <div className="vehicleSwitch" role="group" aria-label="Wybór samochodu">
+      <a href={location.pathname} aria-current={isC3 ? undefined : 'page'} aria-label="Nissan Almera N16">
+        Almera
+      </a>
+      <a href="?car=c3" aria-current={isC3 ? 'page' : undefined} aria-label="Citroën C3">
+        Citroën C3
+      </a>
+    </div>
+  )
+}
+
+function disposeShell(shell: Group) {
+  const materials = new Set<Material>()
+  const textures = new Set<Texture>()
+  shell.traverse((object) => {
+    const mesh = object as Mesh
+    if (!mesh.isMesh) return
+    mesh.geometry.dispose()
+    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material])
+      materials.add(material)
+  })
+  for (const material of materials) {
+    for (const value of Object.values(material)) {
+      if (value?.isTexture) textures.add(value as Texture)
+    }
+    material.dispose()
+  }
+  for (const texture of textures) {
+    if (texture.image instanceof ImageBitmap) texture.image.close()
+    texture.dispose()
+  }
+}
 
 const initial: Settings = {
   system: null,
@@ -70,12 +107,13 @@ function Thumbnail({ index }: { index: number }) {
     <span
       aria-hidden="true"
       className="thumb"
-      style={{ backgroundPosition: (index % 2) * 100 + '% ' + (Math.floor(index / 2) * 100) / 3 + '%' }}
+      style={{ backgroundImage: isC3 ? "url('./c3-catalog.png')" : undefined, backgroundPosition: (index % 2) * 100 + '% ' + (Math.floor(index / 2) * 100) / 3 + '%' }}
     />
   )
 }
 function lessonFor(part: Viewer['parts'][number]) {
   if (part.system === 'Napęd') return 2
+  if (isC3 && part.name.startsWith('Bęben hamulcowy')) return
   if (part.system === 'Hamulce') return 4
   if (part.system !== 'Silnik') return
   if (/cieczy|chłodnic|Termostat|wyrównawczy/.test(part.name)) return 3
@@ -83,6 +121,7 @@ function lessonFor(part: Viewer['parts'][number]) {
   if (/Tłok|Wał|Głowica|Blok|Wtryskiwacze/.test(part.name)) return 0
 }
 function confidence(part: Viewer['parts'][number]) {
+  if (isC3) return 'Odwzorowanie poglądowe · kształt i położenie detali są przybliżone.'
   if (part.system === 'Nadwozie') return 'Średnia · proporcje na podstawie zdjęć.'
   if (part.system === 'Wnętrze') return 'Niska · wyposażenie dobrano orientacyjnie.'
   if (/Przewody|Wiązka|Pasek|Łańcuchy|Wałki|wydechowa/.test(part.name))
@@ -94,19 +133,19 @@ const frames = [
     id: 'studio',
     label: 'Nadwozie',
     view: 'Perspektywa',
-    alt: 'Biała Almera N16 widziana od przodu i od strony kierowcy',
+    alt: isC3 ? 'Citroën C3 I w widoku trzy czwarte od przodu' : 'Biała Almera N16 widziana od przodu i od strony kierowcy',
   },
   {
     id: 'cabin',
     label: 'Kabina',
     view: 'Kabina',
-    alt: 'Kokpit z kierownicą po lewej, analogowymi zegarami i ręczną skrzynią',
+    alt: isC3 ? 'Kokpit C3 z cyfrowym prędkościomierzem i ręczną skrzynią' : 'Kokpit z kierownicą po lewej, analogowymi zegarami i ręczną skrzynią',
   },
   {
     id: 'engine',
     label: 'Silnik',
     view: 'Komora silnika',
-    alt: 'Otwarta komora silnika 2.2 Di z widocznym dolotem i akumulatorem',
+    alt: 'Otwarta komora silnika ' + vehicle.engine + ' z widocznym dolotem i akumulatorem',
   },
   {
     id: 'chassis',
@@ -123,17 +162,19 @@ function Dialog({
   show,
   topic,
   inspect,
+  parts = [],
 }: {
   inspect?: (view: View) => void
   name: DialogName
   topic: number
   close: () => void
   show: (s: string) => void
+  parts?: Viewer['parts']
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [index, setIndex] = useState(0)
   const frame = frames[index]
-  const image = './almera-' + frame.id + '.webp'
+  const image = './' + vehicle.asset + '-' + frame.id + '.webp'
   const studio = name === 'Studio'
   useEffect(() => {
     const dialog = ref.current!
@@ -159,7 +200,7 @@ function Dialog({
     >
       <div className="dialogBody">
         <header>
-          <h2>{studio ? 'Nissan Almera N16' : name}</h2>
+          <h2>{studio ? vehicleName : name}</h2>
           {studio && (
             <a href={image} download aria-label="Pobierz render" title="Pobierz render">
               <Download />
@@ -196,7 +237,7 @@ function Dialog({
             </div>
             <footer>
               <span aria-live="polite">
-                Render 3D · {index ? '2240 × 1400' : '3200 × 2000'}
+                {isC3 ? 'Render 3D' : 'Render 3D · ' + (index ? '2240 × 1400' : '3200 × 2000')}
                 <small>Rekonstrukcja przybliżona</small>
               </span>
               {inspect && (
@@ -208,7 +249,7 @@ function Dialog({
             </footer>
           </>
         ) : name === 'Jak to działa' ? (
-          <Lessons show={show} initialTopic={topic} />
+          <Lessons show={show} initialTopic={topic} parts={parts.map(({ name }) => name)} />
         ) : name === 'Sterowanie' ? (
           <>
             <h3>Obracanie i zbliżenie</h3>
@@ -229,6 +270,29 @@ function Dialog({
               otwierają panele nadwozia. Pojedyncze drzwi otworzysz w ich szczegółach.
             </p>
             <p>Po ustawieniu fokusu na modelu użyj strzałek, + i −. Klawisz R przywraca widok początkowy.</p>
+          </>
+        ) : isC3 ? (
+          <>
+            <h3>Przyjęty wariant</h3>
+            <p>
+              Citroën C3 pierwszej generacji przed modernizacją, z lat 2002–2005. Pięciodrzwiowy
+              hatchback z silnikiem wysokoprężnym 1.4 HDi 68 KM, przednim napędem i pięciobiegową
+              skrzynią ręczną.
+            </p>
+            <h3>Model edukacyjny</h3>
+            <p>
+              Rekonstrukcja poglądowa. Geometria, wyposażenie kabiny i rozmieszczenie detali
+              są przybliżone. Do napraw użyj dokumentacji właściwej dla VIN.
+            </p>
+            <a href={c3Specs} target="_blank" rel="noreferrer">
+              Auto-Data · dane 1.4 HDi 68 KM <ArrowUpRight />
+            </a>
+            <a href={c3Origins} target="_blank" rel="noreferrer">
+              Citroën Origins · zdjęcia i historia C3 <ArrowUpRight />
+            </a>
+            <a href={dieselGuide} target="_blank" rel="noreferrer">
+              U.S. DOE · zasady działania diesla <ArrowUpRight />
+            </a>
           </>
         ) : (
           <>
@@ -333,7 +397,7 @@ export default function App() {
   const [view, setView] = useState<View>('Perspektywa')
   const [spinning, spin] = useState(false)
   const searchBox = useRef<HTMLInputElement>(null)
-  const [failed, fail] = useState(false)
+  const [failure, fail] = useState<'asset' | 'viewer' | null>(null)
   const { system, opened, spread, selected, isolated, xray } = settings
   const active = parts.find((p) => p.name === selected)
   const related = active && lessonFor(active)
@@ -372,15 +436,50 @@ export default function App() {
   }, [modal])
   useEffect(() => api.current?.spin(spinning && !modal), [spinning, modal])
   const selectFromCanvas = useEffectEvent(select)
+  const connect = useEffectEvent((shell?: Group) => {
+    const current = viewer(canvas.current!, selectFromCanvas, hoverLabel.current!, shell)
+    api.current = current
+    current.apply(settings)
+    if (view !== 'Perspektywa') current.fit(view)
+    current.spin(spinning && !modal)
+    setParts(current.parts)
+  })
   useEffect(() => {
-    try {
-      const current = viewer(canvas.current!, selectFromCanvas, hoverLabel.current!)
-      api.current = current
-      setParts(current.parts)
-      return () => current.dispose()
-    } catch (error) {
-      console.error(error)
-      fail(true)
+    const controller = new AbortController()
+    function start(shell?: Group) {
+      try {
+        connect(shell)
+      } catch (error) {
+        if (!api.current && shell) disposeShell(shell)
+        api.current?.dispose()
+        api.current = null
+        console.error(error)
+        fail('viewer')
+      }
+    }
+    async function loadC3() {
+      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
+      if (controller.signal.aborted) return
+      const url = new URL('./c3.glb', location.href)
+      const response = await fetch(url, { signal: controller.signal })
+      if (!response.ok) throw new Error('Nie udało się pobrać c3.glb (' + response.status + ')')
+      const data = await response.arrayBuffer()
+      if (controller.signal.aborted) return
+      const { scene } = await new GLTFLoader().parseAsync(data, new URL('.', url).href)
+      if (controller.signal.aborted) disposeShell(scene)
+      else start(scene)
+    }
+    if (isC3)
+      void loadC3().catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        console.error(error)
+        fail('asset')
+      })
+    else start()
+    return () => {
+      controller.abort()
+      api.current?.dispose()
+      api.current = null
     }
   }, [])
   useEffect(() => api.current?.apply(settings), [settings])
@@ -432,17 +531,22 @@ export default function App() {
     } else if (query) search('')
     else choose(null)
   }
-  if (failed)
+  if (failure)
     return (
       <main className="still">
-        <h1>Nissan Almera N16</h1>
+        <VehicleSwitch />
+        <h1>{vehicleName}</h1>
         <button onClick={() => dialog('Studio')}>
-          <img src="./almera-studio.webp" alt={frames[0].alt} />
+          <img src={'./' + vehicle.asset + '-studio.webp'} alt={frames[0].alt} />
           <span>
             <Images /> Obejrzyj rendery w Studio
           </span>
         </button>
-        <p>Nie udało się uruchomić modelu 3D. Sprawdź obsługę WebGL 2 i akcelerację sprzętową.</p>
+        <p role="status">
+          {failure === 'asset'
+            ? 'Nie udało się wczytać modelu 3D. Odśwież stronę, aby spróbować ponownie.'
+            : 'Nie udało się uruchomić modelu 3D. Sprawdź obsługę WebGL 2 i akcelerację sprzętową.'}
+        </p>
         {modal === 'Studio' && <Dialog name="Studio" close={closeDialog} topic={topic} show={browse} />}
       </main>
     )
@@ -533,12 +637,12 @@ export default function App() {
               )}
               <h4>Pewność odwzorowania</h4>
               <p>{confidence(active)}</p>
-              <h4>Źródło</h4>
-              <a target="_blank" rel="noreferrer" href={chapter(active.source)}>
-                N16 · {sourceName(active.source)} <ArrowUpRight />
+              <h4>{isC3 ? 'Dane samochodu' : 'Źródło'}</h4>
+              <a target="_blank" rel="noreferrer" href={isC3 ? c3Specs : chapter(active.source)}>
+                {isC3 ? 'Auto-Data · dane Citroëna C3 1.4 HDi' : 'N16 · ' + sourceName(active.source)} <ArrowUpRight />
               </a>
               {active.system === 'Nadwozie' && (
-                <a target="_blank" rel="noreferrer" href={specs}>
+                <a target="_blank" rel="noreferrer" href={isC3 ? c3Origins : specs}>
                   Zdjęcia nadwozia <ArrowUpRight />
                 </a>
               )}
@@ -615,6 +719,7 @@ export default function App() {
           <img src="./favicon.svg" alt="" />
           zegarek<span>.tech</span>
         </div>
+        <VehicleSwitch />
         <nav>
           <button className="selected" onClick={() => choose(null)}>
             <Box />
@@ -661,7 +766,7 @@ export default function App() {
           }
         >
           <canvas
-            aria-label="Interaktywny model 3D Almery"
+            aria-label={isC3 ? 'Interaktywny model 3D Citroëna C3' : 'Interaktywny model 3D Almery'}
             tabIndex={0}
             onPointerDown={() => spin(false)}
             onWheel={() => spin(false)}
@@ -678,18 +783,18 @@ export default function App() {
             }}
           />
           <span ref={hoverLabel} className="partHint" aria-hidden="true" hidden />
-          {!parts.length && <div className="loading">Przygotowuję model 3D…</div>}
+          {!parts.length && <div className="loading" role="status">Przygotowuję model 3D…</div>}
           <div className="title">
             <div>
-              <h1>{isolated || xray ? selected : system || 'Nissan Almera'}</h1>
-              {!isolated && !system && !xray && <span>N16</span>}
+              <h1>{isolated || xray ? selected : system || vehicle.name}</h1>
+              {!isolated && !system && !xray && <span>{vehicle.generation}</span>}
             </div>
             <p>
-              {system || isolated ? 'Nissan Almera N16' : '2002'}
+              {system || isolated ? vehicleName : vehicle.years}
               <i />
-              2.2 Di
+              {vehicle.engine}
               <i />
-              110 KM
+              {vehicle.power}
               <i />5 drzwi
             </p>
           </div>
@@ -792,11 +897,12 @@ export default function App() {
           name={modal}
           close={closeDialog}
           show={browse}
-          inspect={(v) => {
+          parts={parts}
+          inspect={parts.length ? (v) => {
             closeDialog()
             choose(null)
             angle(v)
-          }}
+          } : undefined}
         />
       )}
     </main>

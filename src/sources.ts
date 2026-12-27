@@ -30,8 +30,9 @@ export function matchQuery(name: string, query: string) {
       .replaceAll('ł', 'l')
       .normalize('NFD')
       .replace(/\p{Diacritic}/gu, '')
+  const text = fold(name).replace(/\bhamulce\b/g, 'hamulce hamulec')
   return fold(query)
     .trim()
     .split(/\s+/)
-    .every((word) => fold(name).includes(word))
+    .every((word) => text.includes(word))
 }

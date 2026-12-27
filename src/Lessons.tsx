@@ -3,6 +3,7 @@ import { ArrowUpRight, Pause, Play, Box } from 'lucide-react'
 import { chapter } from './sources.ts'
 import Cycle3D from './Cycle3D.tsx'
 import { ratios, finalDrive, wheelSpeed } from './transmission.ts'
+import { c3Specs, dieselGuide, isC3 } from './vehicle.ts'
 import './lessons.css'
 
 const lessons = [
@@ -91,6 +92,15 @@ const lessons = [
     ],
   },
 ]
+const c3Facts = [
+  '1.4 HDi to czterocylindrowy diesel z bezpośrednim wtryskiem common rail. Animacja pokazuje pracę czterech tłoków. Opis faz dotyczy pierwszego cylindra.',
+  'Turbosprężarka w 1.4 HDi wykorzystuje energię przepływu spalin do sprężania powietrza w dolocie.',
+  'Ręczna skrzynia ma pięć biegów i przekazuje moment na przednią oś. Obliczenie niżej używa przykładowych przełożeń.',
+  'Schemat pokazuje duży obieg cieczy po otwarciu termostatu. Kształt przewodów jest umowny.',
+  'Z przodu C3 1.4 HDi ma hamulce tarczowe, a z tyłu bębnowe. Schemat pokazuje docisk klocków do tarczy.',
+]
+const gearRatios = isC3 ? [3.5, 2, 1.4, 1, 0.8] : ratios
+const axleRatio = isC3 ? 4 : finalDrive
 const red = '#d92730',
   blue = '#2175bb',
   dark = '#343e50'
@@ -118,7 +128,7 @@ function Transmission({ gear, setGear }: { gear: number; setGear: (gear: number)
     <section className="gearbox" aria-label="Przełożenia skrzyni">
       <div>
         <strong>Bieg</strong>
-        {ratios.map((_, i) => (
+        {gearRatios.map((_, i) => (
           <button key={i} aria-pressed={gear === i + 1} onClick={() => setGear(i + 1)}>
             {i + 1}
           </button>
@@ -126,10 +136,10 @@ function Transmission({ gear, setGear }: { gear: number; setGear: (gear: number)
       </div>
       <p aria-live="polite">
         Przy 2000 obr./min silnika koła wykonują około{' '}
-        <strong>{Math.round(wheelSpeed(2000, gear))} obr./min</strong>.
+        <strong>{Math.round(isC3 ? 2000 / (gearRatios[gear - 1] * axleRatio) : wheelSpeed(2000, gear))} obr./min</strong>.
       </p>
       <small>
-        Przełożenie biegu {pl(ratios[gear - 1])} × przekładnia główna {pl(finalDrive)}
+        Przełożenie biegu {pl(gearRatios[gear - 1])} × przekładnia główna {pl(axleRatio)}
       </small>
     </section>
   )
@@ -166,7 +176,7 @@ function Diagram({ topic, step, gear }: { topic: number; step: number; gear: num
         </text>
         <path stroke={step === 0 ? red : dark} strokeWidth="9" d="M134 56v64m15-64v64" />
         <g transform="translate(233 89)">
-          <g className="rotor" style={{ animationDuration: ratios[gear - 1] * 1.65 + 's' }}>
+          <g className="rotor" style={{ animationDuration: gearRatios[gear - 1] * 1.65 + 's' }}>
             <circle r="39" fill="#fff" stroke={dark} strokeWidth="8" />
             {Array.from({ length: 16 }, (_, i) => (
               <rect
@@ -273,9 +283,11 @@ function Diagram({ topic, step, gear }: { topic: number; step: number; gear: num
 export default function Lessons({
   show,
   initialTopic,
+  parts,
 }: {
   show: (name: string) => void
   initialTopic: number
+  parts: string[]
 }) {
   const [topic, choose] = useState(initialTopic)
   const [gear, setGear] = useState(1)
@@ -333,16 +345,24 @@ export default function Lessons({
       <p>{lesson.phases[step][1]}</p>
       {topic === 2 && <Transmission gear={gear} setGear={setGear} />}
       <p>
-        <strong>Almera N16 · </strong>
-        {lesson.facts}
+        <strong>{isC3 ? 'Citroën C3 I · ' : 'Almera N16 · '}</strong>
+        {isC3 ? c3Facts[topic] : lesson.facts}
       </p>
-      <a href={chapter(lesson.source)} target="_blank" rel="noreferrer">
-        Instrukcja N16 · {lesson.source.split('#')[0].toUpperCase()} <ArrowUpRight />
+      <a
+        href={isC3 ? (topic === 0 || topic === 1 ? dieselGuide : c3Specs) : chapter(lesson.source)}
+        target="_blank"
+        rel="noreferrer"
+      >
+        {isC3
+          ? (topic === 0 || topic === 1 ? 'U.S. DOE · działanie diesla' : 'Auto-Data · dane C3 1.4 HDi')
+          : 'Instrukcja N16 · ' + lesson.source.split('#')[0].toUpperCase()} <ArrowUpRight />
       </a>
-      <button className="secondary" onClick={() => show(lesson.part)}>
-        <Box />
-        Zobacz w 3D
-      </button>
+      {(!isC3 || parts.includes(lesson.part)) && (
+        <button className="secondary" onClick={() => show(lesson.part)}>
+          <Box />
+          Zobacz w 3D
+        </button>
+      )}
     </div>
   )
 }

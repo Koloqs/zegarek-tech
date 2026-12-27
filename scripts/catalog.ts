@@ -1,16 +1,13 @@
 // Dev-only contact sheet. Run scripts/catalog.browser.mjs against the Vite dev server.
 import * as T from 'three'
-import { builder } from '../src/model.ts'
-import { bodywork } from '../src/body.ts'
-import { engine } from '../src/engine.ts'
-import { cabin } from '../src/cabin.ts'
-import { chassis } from '../src/chassis.ts'
+import { assemble } from '../src/assembly.ts'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
 export async function renderCatalog() {
-  const b = builder()
-  for (const assemble of [bodywork, chassis, engine, cabin]) assemble(b)
-  const { root, parts, textureReady, atlas } = b.finish()
+  const c3 = new URLSearchParams(location.search).get('car') === 'c3'
+  const shell = c3 ? (await new GLTFLoader().loadAsync('./c3.glb')).scene : undefined
+  const { root, parts, textureReady, atlas } = assemble(shell)
   if (!(await textureReady)) throw new Error('Nie udało się wczytać tekstur do miniatur.')
   const sheet = document.createElement('canvas')
   const w = 168,

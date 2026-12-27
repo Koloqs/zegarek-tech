@@ -1,11 +1,9 @@
 import { contactLighting } from './contactLighting.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { builder, front, rear, type Part, type System } from './model.ts'
-import { bodywork } from './body.ts'
-import { chassis } from './chassis.ts'
-import { engine } from './engine.ts'
-import { cabin, driverEye } from './cabin.ts'
+import { front, rear, type Part, type System } from './model.ts'
+import { assemble } from './assembly.ts'
+import { driverEye } from './cabin.ts'
 
 export const views = {
   Perspektywa: [-7.74, 2.09, 8.12],
@@ -51,7 +49,7 @@ function environment() {
   map.needsUpdate = true
   return map
 }
-function contact() {
+function contact(c3: boolean) {
   const canvas = document.createElement('canvas')
   // Leave room for the blur kernel. Clipping it at the texture boundary
   // produces a visible straight edge ahead of the front bumper.
@@ -67,13 +65,13 @@ function contact() {
     for (let i = 0; i < canvas.width; i++) {
       const x = (i - canvas.width / 2) * scale,
         z = Math.abs((j - canvas.height / 2) * scale)
-      const dx = Math.abs(x) - 1.51,
+      const dx = Math.abs(x) - (c3 ? 1.36 : 1.51),
         dz = z - 0.392
       const radius = Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0)
       const spread = Math.max(0, radius - 0.071)
       const base = 0.53 * Math.exp(-5.4 * spread ** 2) + 0.39 * Math.exp(-24 * spread ** 2)
-      const axle = x < 0 ? front : rear
-      const contactZ = x < 0 ? 0.735 : 0.7275
+      const axle = x < 0 ? front : c3 ? 1.247 : rear
+      const contactZ = c3 ? 0.715 : x < 0 ? 0.735 : 0.7275
       const tire = Math.exp(-((x - axle) ** 2 / 0.033 + (z - contactZ) ** 2 / 0.012))
       const contact = Math.exp(-((x - axle) ** 2 / 0.008 + (z - contactZ) ** 2 / 0.005))
       const offset = (j * canvas.width + i) * 4
@@ -101,6 +99,7 @@ export function viewer(
   canvas: HTMLCanvasElement,
   pick: (name: string | null) => void,
   label: HTMLSpanElement,
+  shell?: T.Group,
 ) {
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -126,20 +125,15 @@ export function viewer(
   rim.position.set(1, 3, -4)
   const inspection = new T.PointLight('#fff8ef', 0, 3, 1.6)
   scene.add(inspection)
-  const shadow = contact()
+  const shadow = contact(!!shell)
   scene.add(key, rim, new T.HemisphereLight('#fff', '#a1a0a0', 0.42), shadow)
   const fill = new T.DirectionalLight('#fff8ee', 0.97)
   fill.position.set(-1, -4, 1)
   scene.add(fill)
   let disposed = false
-  const build = builder(() => {
+  const { root, parts, atlas } = assemble(shell, () => {
     if (!disposed) request()
   })
-  bodywork(build)
-  chassis(build)
-  engine(build)
-  cabin(build)
-  const { root, parts, atlas } = build.finish()
   scene.add(root)
   const contacts = contactLighting(renderer, camera, scene)
   const original = new Map(parts.map((p) => [p, new T.Box3().setFromObject(p.group)]))

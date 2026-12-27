@@ -131,6 +131,11 @@ test('ruchome panele otwierają się na zewnątrz i wracają do położenia wyj�
   }
 })
 
+test('hamulec znajduje także elementy układu hamulcowego', () => {
+  assert.ok(matchQuery('Bęben hamulcowy · tył Hamulce', 'hamulec tyl'))
+  assert.ok(!matchQuery('Chłodnica Silnik', 'hamulec'))
+})
+
 test('wyszukiwanie pomija wielkość liter, polskie znaki i kolejność słów', () => {
   assert.equal(matchQuery('Wał korbowy', 'korbowy WAL'), true)
   assert.equal(matchQuery('Turbosprężarka', ' sprezarka '), true)
