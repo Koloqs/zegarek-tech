@@ -411,28 +411,31 @@ canvas:active {
   overflow: auto;
   gap: 20px;
 }
-.still h1 {
+.still > h1 {
   font-size: clamp(23px, 3vw, 40px);
 }
-.still button:has(img) {
+.still > button:has(img) {
   display: grid;
   flex-shrink: 0;
   gap: 14px;
 }
-.still img {
+.still > button img {
   width: min(86vw, 90vh);
   border-radius: 14px;
 }
-.still span {
+.still > button span {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
 }
-.still p {
+.still > p {
   font-size: 14px;
   color: var(--muted);
   max-width: 45ch;
+}
+.still .dialogBody {
+  text-align: left;
 }
 .title {
   position: absolute;
@@ -450,7 +453,7 @@ h1 {
   line-height: 1.12;
   letter-spacing: -0.069em;
 }
-.title span {
+.title > div > span {
   border: 1px solid #aaa9a4;
   border-radius: 5px;
   font:
@@ -469,6 +472,12 @@ h1 {
   font-size: 15px;
   letter-spacing: 0.005em;
   font-weight: 620;
+}
+.title .engineLabel {
+  white-space: nowrap;
+}
+.title p i {
+  flex-shrink: 0;
 }
 i {
   border-radius: 50%;
@@ -957,7 +966,7 @@ dialog::backdrop {
     font-size: 12px;
     gap: 8px;
   }
-  .title span {
+  .title > div > span {
     font-size: 11px;
     padding: 3px 6px;
   }
@@ -1436,7 +1445,7 @@ dialog::backdrop {
   color: white;
   background: #ffffff14;
 }
-@media (min-width: 701px) and (max-width: 920px) {
+@media (min-width: 701px) and (max-width: 1000px) {
   .links span {
     display: none;
   }
@@ -1568,6 +1577,19 @@ dialog::backdrop {
   box-shadow: var(--soft);
   font-weight: 810;
 }
+.vehicleSwitch a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.stillLinks {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.stillLinks button {
+  min-height: 44px;
+}
 .toolbar {
   justify-content: start;
   column-gap: clamp(8px, 1.6vw, 24px);
@@ -1577,12 +1599,32 @@ dialog::backdrop {
   margin-inline: auto;
   transform: none;
 }
+.toolbar nav button {
+  white-space: nowrap;
+}
 @media (min-width: 701px) and (max-width: 1130px) {
   .toolbar nav {
     gap: clamp(5px, 1vw, 12px);
   }
   .links {
     gap: 5px;
+  }
+}
+@media (min-width: 701px) and (max-width: 850px) {
+  .toolbar {
+    column-gap: 8px;
+  }
+  .toolbar nav svg {
+    display: none;
+  }
+  .toolbar .brand {
+    font-size: 19px;
+  }
+  .toolbar nav {
+    gap: 5px;
+  }
+  .toolbar .vehicleSwitch a {
+    padding-inline: 8px;
   }
 }
 @media (max-width: 700px) {
@@ -1610,6 +1652,7 @@ dialog::backdrop {
   }
   .vehicleSwitch a {
     min-width: 86px;
+    min-height: 40px;
     padding-inline: 8px;
   }
 }
@@ -1623,5 +1666,15 @@ dialog::backdrop {
   .vehicleSwitch a {
     min-width: 0;
     min-height: 32px;
+  }
+}
+@media (max-width: 650px) and (max-height: 490px) and (orientation: landscape) {
+  .toolbar {
+    display: grid;
+    height: 96px;
+    padding-bottom: 6px;
+  }
+  .vehicleSwitch a {
+    min-height: 36px;
   }
 }

@@ -5,8 +5,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
 export async function renderCatalog() {
-  const c3 = new URLSearchParams(location.search).get('car') === 'c3'
-  const shell = c3 ? (await new GLTFLoader().loadAsync('./c3.glb')).scene : undefined
+  const key = new URLSearchParams(location.search).get('car')
+  const shell = key === 'c3' || key === 'golf' ? (await new GLTFLoader().loadAsync('./' + key + '.glb')).scene : undefined
+  if (shell) shell.userData.vehicle = key
   const { root, parts, textureReady, atlas } = assemble(shell)
   if (!(await textureReady)) throw new Error('Nie udało się wczytać tekstur do miniatur.')
   const sheet = document.createElement('canvas')
@@ -58,7 +59,7 @@ export async function renderCatalog() {
     renderer.render(scene, camera)
     context.drawImage(renderer.domElement, (index % 2) * w, Math.floor(index / 2) * h, w, h)
   }
-  frame(0, /.*/, [-6, 2.4, 8])
+  frame(0, /.*/, key === 'golf' ? [6, 2.8, -8] : [-6, 2.4, 8])
   frame(
     1,
     /Blok silnika|Wał korbowy|Głowica|olejowa|Pokrywa|Wtryskiwacze|Alternator|Pasek alternatora|rozrządu|Turbosprężarka|Kolektor|sprzęgło/i,

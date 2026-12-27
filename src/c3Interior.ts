@@ -32,6 +32,18 @@ export function fitMechanicalParts(parts: Part[]) {
         const pos = geometry.getAttribute('position')
         for (let i = 0; i < pos.count; i++) {
           if (name === 'Podłoga i przegroda') {
+            // Taper the luggage floor, spare-wheel well and side liners inside
+            // the rounded bumper. Leave both rear wheel arches at their axle.
+            const x = pos.getX(i)
+            if (x > 1.28) {
+              const z = pos.getZ(i)
+              const end = Math.min(1, (x - 1.28) / 0.62)
+              const corner = Math.min(1, Math.abs(z) / 0.72) ** 3
+              pos.setXYZ(i, x - end * (0.106 + 0.146 * corner),
+                pos.getY(i) + Math.max(0, 0.29 - pos.getY(i)) * end * 0.74,
+                z * (1 - 0.115 * end))
+              continue
+            }
             // Sweep the outer ends of the radiator crossmember behind the
             // C3 lamp housings, leaving the central hood catch in place.
             const outer = Math.max(0, Math.min(1, (Math.abs(pos.getZ(i)) - 0.32) / 0.32))
@@ -40,7 +52,7 @@ export function fitMechanicalParts(parts: Part[]) {
             continue
           }
           const t = Math.max(0, Math.min(1, (pos.getX(i) - 1.28) / 0.29))
-          pos.setXYZ(i, pos.getX(i) - 0.135 * t, pos.getY(i) + 0.052 * t, pos.getZ(i))
+          pos.setXYZ(i, pos.getX(i) - 0.135 * t - 0.057 * Math.max(0, Math.min(1, (pos.getX(i) - 1.97) / 0.08)), pos.getY(i) + 0.073 * t, pos.getZ(i))
         }
         geometry.computeVertexNormals()
       }

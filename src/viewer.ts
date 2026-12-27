@@ -49,7 +49,7 @@ function environment() {
   map.needsUpdate = true
   return map
 }
-function contact(c3: boolean) {
+function contact(c3: boolean, golf: boolean) {
   const canvas = document.createElement('canvas')
   // Leave room for the blur kernel. Clipping it at the texture boundary
   // produces a visible straight edge ahead of the front bumper.
@@ -70,8 +70,8 @@ function contact(c3: boolean) {
       const radius = Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0)
       const spread = Math.max(0, radius - 0.071)
       const base = 0.53 * Math.exp(-5.4 * spread ** 2) + 0.39 * Math.exp(-24 * spread ** 2)
-      const axle = x < 0 ? front : c3 ? 1.247 : rear
-      const contactZ = c3 ? 0.715 : x < 0 ? 0.735 : 0.7275
+      const axle = golf ? (x < 0 ? -1.25 : 1.328) : x < 0 ? front : c3 ? 1.247 : rear
+      const contactZ = golf ? 0.765 : c3 ? 0.715 : x < 0 ? 0.735 : 0.7275
       const tire = Math.exp(-((x - axle) ** 2 / 0.033 + (z - contactZ) ** 2 / 0.012))
       const contact = Math.exp(-((x - axle) ** 2 / 0.008 + (z - contactZ) ** 2 / 0.005))
       const offset = (j * canvas.width + i) * 4
@@ -125,7 +125,8 @@ export function viewer(
   rim.position.set(1, 3, -4)
   const inspection = new T.PointLight('#fff8ef', 0, 3, 1.6)
   scene.add(inspection)
-  const shadow = contact(!!shell)
+  const golf = shell?.userData.vehicle === 'golf'
+  const shadow = contact(!!shell && !golf, golf)
   scene.add(key, rim, new T.HemisphereLight('#fff', '#a1a0a0', 0.42), shadow)
   const fill = new T.DirectionalLight('#fff8ee', 0.97)
   fill.position.set(-1, -4, 1)
@@ -168,7 +169,7 @@ export function viewer(
     for (const obj of p.group.children as T.Mesh[]) {
       originals.set(obj, obj.material as T.MeshStandardMaterial)
     }
-  const defaultCenter = new T.Vector3(-0.105, 0.643, 0)
+  const defaultCenter = new T.Vector3(golf ? 0.24 : -0.105, golf ? 0.716 : 0.643, 0)
   let currentView: View = 'Perspektywa'
   let manualCamera = false
   let navigating = false
@@ -299,6 +300,8 @@ export function viewer(
   function fit(view?: View, immediate = false) {
     manualCamera = !view
     const direction = view ? new T.Vector3(...views[view]) : camera.position.clone().sub(control.target)
+    // The Tour reference looks forward along the passenger side from behind.
+    if (golf && view === 'Perspektywa') direction.set(5.1, 1.55, -3.48)
     currentView = view ?? 'Perspektywa'
     if (view === 'Kabina') {
       const portrait = camera.aspect < 0.86
@@ -316,7 +319,7 @@ export function viewer(
         )
       camera.fov = 26
     } else {
-      camera.fov = 26
+      camera.fov = golf && view === 'Perspektywa' && !settings.system && !settings.isolated ? 43 : 26
       const whole = settings.xray || (!settings.isolated && !settings.system)
       if (whole)
         target.copy(

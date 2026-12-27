@@ -93,21 +93,23 @@ def material(name, rgb, rough, metallic=0, coat=0, alpha=1, emission=0):
     return m
 
 
-paint = material("Mauritius blue | metallic clearcoat", (.029, .139, .387), .268, .61, .38)
+paint = material("Mauritius blue | metallic clearcoat", (.042, .193, .445), .242, .52, .55)
 paint_inside = material("Blue | folded steel", (.025, .097, .225), .39, .36)
 rubber = material("EPDM | matte black", (.011, .015, .020), .76)
 plastic = material("Textured graphite", (.012, .015, .020), .49, .04)
 black = material("Grille | deep shadow", (.005, .008, .012), .84)
 satin = material("Satin window surround", (.012, .017, .024), .42, .09)
-glass = material("Solar blue automotive glass", (.058, .103, .117), .15, .02, .24, .36)
+glass = material("Solar blue automotive glass", (.024, .053, .071), .105, .055, .38, .56)
 chrome = material("Bright chrome", (.63, .70, .77), .19, .94, .22)
 silver = material("Lamp reflector | polished aluminium", (.35, .39, .44), .245, .83, .20)
 black_chrome = material("Lamp reflector | dark chrome", (.105, .13, .16), .27, .79)
 clear = material("Headlamp clear polycarbonate", (.67, .81, .89), .11, .0, .6, .28)
 frost = material("Opal turn-lens flutes", (.45, .53, .59), .27, .20, .26)
-red = material("Rear lens | ruby", (.32, .008, .016), .27, .20, .34, emission=.07)
+ruby_cover = material("Rear optic | tinted cover", (.43, .003, .009), .14, .06, .48, .24)
+rear_glass = material("Smoked heated glass", (.014, .039, .05), .112, .02, .38, .69)
+red = material("Rear lens | ruby", (.50, .009, .019), .18, .24, .56, emission=.09)
 red_dark = material("Rear lens | red optic", (.22, .005, .012), .28, .19, .45)
-rose = material("Rear lens | reversing optic", (.255, .102, .116), .27, .25, .33)
+rose = material("Rear lens | reversing optic", (.56, .26, .27), .19, .37, .44)
 plate_bg = material("Registration | ceramic", (.72, .76, .78), .32, .14)
 plate_ink = material("Registration | navy", (.016, .031, .091), .45)
 wire = material("Heated backlight | traces", (.16, .095, .072), .41, .18)
@@ -389,6 +391,14 @@ def paint_sides():
                    0, 1, paint, .017, station_samples(.92, REAR), clip_edge=1)
         side_panel("Compound rocker " + suffix, rails, s, leading, trailing, 0, opening,
                    paint, .017)
+        # Rolled painted sill return below the door shut line.
+        def folded_sill(u,v):
+            x = lerp(-.839, .881, u)
+            y = lower(x)
+            p = side_skin(x, y, s)
+            return (x, y-.054*math.sin(math.pi*v*.65),
+                    p[2]-s*(.106*v*v-.006*math.sin(math.pi*v)))
+        patch("Sill return "+suffix, rails, folded_sill, paint, (0,-.45,s), 58, 12, .005)
         side_panel("Aperture flange " + suffix, rails, s, leading, trailing, .101, .107,
                    rubber, .02)
 
@@ -576,7 +586,7 @@ def roof_and_glass(hatch):
         def point(u,v):
             return surface((2*u-1)*width(v),v)
         patch(name+" glazing",parent,
-              lambda u,v:point(u,lerp(v0,v1,v)),glass,normal,52,45)
+              lambda u,v:point(u,lerp(v0,v1,v)),rear_glass if parent == hatch else glass,normal,52,45)
         for sign in (-1,1):
             patch(name+" frit "+str(sign),parent,
                   lambda u,v:surface(sign*lerp(width(v),1,u),v),
@@ -815,12 +825,12 @@ def front_clip(hood):
 
 def tail_lens(s,u,v,depth):
     """Tall asymmetric lamp spans the lower quarter and the base of the backlight."""
-    left=profile([(0,.737),(.28,.778),(.51,.845),(.71,.877),(.88,.923),(1,.974)],v)
+    left=profile([(0,.737),(.28,.778),(.51,.845),(.71,.877),(.88,.926),(1,.968)],v)
     right=profile([(0,.963),(.36,.981),(.58,.988),(.76,.986),(.91,.981),(1,.984)],v)
     z=s*lerp(left,right,u)
     if v<.64:
-        return face(False,z,lerp(.548,1,v/.64),depth)
-    return highlight(backlight(z,(v-.64)*.87),(1,.26,s*.15),depth)
+        return face(False,z,lerp(.552,1,v/.64),depth)
+    return highlight(backlight(z,(v-.64)*1.25),(1,.26,s*.15),depth)
 
 
 def rear_clip(hatch):
@@ -853,20 +863,26 @@ def rear_clip(hatch):
                                       (.476,.991,red))):
             patch("Tail lamp chamber "+mark+str(i),lights,
                   lambda u,v:tail_lens(s,lerp(.034,.966,u),lerp(a,b,v),
-                      .012+.013*math.sin(math.pi*u)*math.sin(math.pi*v)),
+                      .013+.005*math.sin(math.pi*u)*math.sin(math.pi*v)),
                   mat,(1,0,s*.3),28,22,.002)
         for k in range(14):
             tube("Rear lens vertical flute "+mark+str(k),lights,
                  [tail_lens(s,lerp(.063,.936,k/13),lerp(.026,.56,j/29),
-                            .0245+.003*math.sin(math.pi*k/13))
-                  for j in range(30)],.0011,red,5)
-        round_face("Rear bumper reflector "+mark,bumper,
-                   lambda u,v,d:face(False,s*u,v,d),red_dark,(1,0,s*.3),.726,.893,
-                   lambda u:.213,lambda u:.248,.006,.20,22,6)
+                            .018+.001*math.sin(math.pi*k/13))
+                  for j in range(30)],.00062,red,5)
+        # A continuous clear lens covers the entire reflector stack.
+        patch("Rear polycarbonate cover "+mark,lights,
+              lambda u,v:tail_lens(s,lerp(.018,.982,u),lerp(.006,.995,v),
+                  .020+.006*math.sin(math.pi*u)*math.sin(math.pi*v)),
+              ruby_cover,(1,0,s*.3),42,68)
     round_face("Rear wraparound impact molding",bumper,
                lambda u,v,d:face(False,u,v,d),plastic,direction,-1,1,
-               lambda u:.336+.085*(2*u-1)**4,lambda u:.438+.076*(2*u-1)**4,
-               lambda u,v:.007+.013*math.sin(math.pi*v),.088,92,12)
+               lambda u:.315+.078*(2*u-1)**4,lambda u:.454+.059*(2*u-1)**4,
+               lambda u,v:.009+.015*math.sin(math.pi*v),.080,128,18)
+    # Pressed relief just above the lower valance.
+    tube("Rear valance reveal",bumper,
+         [face(False,u,.108-.055*(abs(u)/.71)**6,.001) for u in
+          [lerp(-.71,.71,i/92) for i in range(93)]], .0022, paint_inside, 6)
     round_face("Rear plate recess",hatch,lambda u,v,d:face(False,u,v,d),paint_inside,direction,
                -.273,.273,lambda u:.612,lambda u:.811,.0018,.11)
     round_face("Tailgate lift grip",hatch,lambda u,v,d:face(False,u,v,d),plastic,direction,

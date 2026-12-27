@@ -12,7 +12,18 @@ test('C3 z Blendera ma komplet układów, sześć zawiasów i własną mechanik�
     file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
     '',
   )
-  const { parts } = assemble(scene)
+  const { parts, root } = assemble(scene)
+  root.updateMatrixWorld(true)
+  // The luggage floor used to be visible through both rear corners.
+  const rear = parts.filter(p => ['Podłoga i przegroda','Zderzak tylny','Lampy tylne','Rura wydechowa i tłumiki'].includes(p.name))
+  assert.equal(rear.length, 4)
+  for (const sign of [-1, 1]) {
+    for (const [y,z] of [[0.28,0.6],[0.36,0.63],[0.49,0.7],[0.55,0.72],[0.67,0.68],[0.72,0.72]]) {
+      const ray = new Raycaster(new Vector3(3,y,z*sign),new Vector3(-1,0,0))
+      const [hit] = ray.intersectObjects(rear.map(p=>p.group),true)
+      assert.equal(hit?.object.parent.name, y < 0.6 ? 'Zderzak tylny' : 'Lampy tylne')
+    }
+  }
   assert.deepEqual(new Set(parts.map((p) => p.system)), new Set(systems))
   const names = new Set(parts.map((p) => p.name))
   assert.equal(names.size, parts.length)

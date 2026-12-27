@@ -2,9 +2,9 @@
 async (page) => {
   await page.reload()
   await page.evaluate(async () => (await import('/scripts/catalog.ts')).renderCatalog())
-  const c3 = new URL(page.url()).searchParams.get('car') === 'c3'
+  const key = new URL(page.url()).searchParams.get('car')
   await page.locator('canvas').screenshot({
-    path: c3 ? 'public/c3-catalog.png' : 'public/catalog.png',
+    path: key === 'c3' || key === 'golf' ? 'public/' + key + '-catalog.png' : 'public/catalog.png',
     omitBackground: true,
   })
   await page.reload()

@@ -1,13 +1,15 @@
 import * as T from 'three'
 import { paint, sides, type Builder, type Point } from './model.ts'
+import { golfEmblem } from './chassis.ts'
 
 // Position in metres used by the dashboard camera and sightline test.
 export const driverEye: Point = [0.191, 0.902, 0.368]
 
-function instrument(builder: Builder, tach: boolean, z: number) {
-  const face = paint('#ffffff', 0.66, 0)
+function instrument(builder: Builder, tach: boolean, z: number, golf = false) {
+  const face = paint(golf && typeof document === 'undefined' ? '#17171d' : '#ffffff', 0.66, 0)
   face.name = tach ? 'tachometer' : 'speedometer'
-  builder.mesh(new T.CircleGeometry(0.048, 64), face, [-0.33, 0.841, z], [0, Math.PI / 2, 0])
+  const y = golf ? 0.88 : 0.841
+  builder.mesh(new T.CircleGeometry(golf ? 0.067 : 0.048, 64), face, [-0.33, y, z], [0, Math.PI / 2, 0])
   if (typeof document === 'undefined') return
   const dial = document.createElement('canvas')
   dial.width = dial.height = 512
@@ -17,10 +19,10 @@ function instrument(builder: Builder, tach: boolean, z: number) {
   ctx.translate(256, 256)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  const divisions = tach ? 6 : 11
+  const divisions = golf ? (tach ? 8 : 13) : (tach ? 6 : 11)
   for (let e = 0; e <= divisions * 5; e++) {
     const n = -2.35 + (e * 4.7) / (divisions * 5)
-    ctx.fillStyle = tach && e >= 23 ? '#f44b39' : '#faf7eb'
+    ctx.fillStyle = tach && e >= (golf ? 32 : 23) ? '#f44b39' : golf ? '#bcbfff' : '#faf7eb'
     ctx.save()
     ctx.rotate(n)
     ctx.fillRect(-2, -236, e % 5 ? 3 : 6, e % 5 ? 11 : 22)
@@ -34,11 +36,13 @@ function instrument(builder: Builder, tach: boolean, z: number) {
   ctx.fillStyle = '#eee'
   ctx.font = '23px Arial'
   ctx.fillText(tach ? 'x1000 r/min' : 'km/h', 0, -71)
-  ctx.fillStyle = '#ad9f79'
-  ctx.fillRect(-78, 103, 156, 39)
-  ctx.font = 'bold 30px monospace'
-  ctx.fillStyle = '#231f19'
-  ctx.fillText(tach ? '0.0' : '000000', 0, 124)
+  if (!golf) {
+    ctx.fillStyle = '#ad9f79'
+    ctx.fillRect(-78, 103, 156, 39)
+    ctx.font = 'bold 30px monospace'
+    ctx.fillStyle = '#231f19'
+    ctx.fillText(tach ? '0.0' : '000000', 0, 124)
+  }
   ctx.rotate(-2.35)
   ctx.fillStyle = '#ff4228'
   ctx.fillRect(-4, -205, 8, 252)
@@ -199,7 +203,100 @@ function c3SteeringHub(b: Builder, wheel: (depth: number, height: number, width:
   }
 }
 
-export function cabin(b: Builder, c3 = false) {
+function golfDashboard(b: Builder) {
+  const { box, cylinder, ring, pipe, trim, black, alloy, steel, pale, red } = b
+  const dash = paint('#373a40', 0.73, 0)
+  const fascia = paint('#505258', 0.49, 0.12)
+  box(dash, [-0.561, 0.754, 0], [0.418, 0.243, 1.5], 0.084)
+  box(trim, [-0.51, 0.65, 0], [0.282, 0.2, 1.471], 0.04)
+  const podZ = 0.387
+  b.grid(dash, 42, 18, (u, v) => {
+    const a = (u - 0.5) * Math.PI
+    return [-0.575 + 0.246 * v, 0.795 + (0.115 + 0.058 * v) * Math.cos(a), podZ + (0.172 + 0.028 * v) * Math.sin(a)]
+  })
+  pipe(trim, 0.009, Array.from({ length: 41 }, (_, i): Point => {
+    const a = (i / 40 - 0.5) * Math.PI
+    return [-0.33, 0.795 + 0.174 * Math.cos(a), podZ + 0.201 * Math.sin(a)]
+  }), 62)
+  box(black, [-0.359, 0.857, podZ], [0.046, 0.151, 0.355], 0.038)
+  for (const side of sides) {
+    const z = podZ + side * 0.087
+    cylinder(black, [-0.35, 0.88, z], 0.075, 0.037, 'x')
+    ring(alloy, [-0.328, 0.88, z], 0.07, 0.0028, 'x')
+    instrument(b, side > 0, z, true)
+  }
+  box(black, [-0.334, 0.882, podZ], [0.015, 0.098, 0.045], 0.008)
+  const display = paint('#38060a', 0.52, 0)
+  display.emissive.set('#6b000b')
+  display.emissiveIntensity = 0.45
+  box(display, [-0.325, 0.882, podZ], [0.004, 0.077, 0.038], 0.002)
+  b.badge('0.0', [-0.321, 0.86, podZ], [0, 0.014, 0.034], false, '#35080e', '#f1454b')
+  for (const side of sides)
+    for (let i = 0; i < 4; i++) box(black, [-0.606 + i * 0.012, 0.871, side * 0.63], [0.007, 0.004, 0.085])
+
+  box(fascia, [-0.385, 0.693, 0], [0.147, 0.326, 0.311], 0.034, [0, 0, -0.07])
+  box(black, [-0.354, 0.801, 0], [0.053, 0.09, 0.279], 0.015)
+  for (const side of sides) {
+    for (const [y, z, width] of [[0.805, side * 0.079, 0.111], [0.775, side * 0.655, 0.113]]) {
+      const x = Math.abs(z) < 0.1 ? -0.307 : -0.344
+      box(fascia, [x, y, z], [0.03, 0.067, width + 0.011], 0.01)
+      box(black, [x + 0.018, y, z], [0.011, 0.057, width], 0.004)
+      for (let i = -1; i <= 1; i++) box(trim, [x + 0.026, y + 0.015 * i, z], [0.009, 0.003, width - 0.011], 0.001)
+      box(steel, [x + 0.034, y, z], [0.009, 0.009, 0.027], 0.002)
+    }
+  }
+  box(red, [-0.287, 0.801, 0], [0.019, 0.039, 0.03], 0.004)
+  pipe(pale, 0.0015, [
+    [-0.276, 0.795, -0.008], [-0.276, 0.809, 0], [-0.276, 0.795, 0.008], [-0.276, 0.795, -0.008],
+  ])
+  box(black, [-0.317, 0.683, 0], [0.036, 0.128, 0.241], 0.009)
+  box(trim, [-0.296, 0.709, 0], [0.014, 0.051, 0.222], 0.003)
+  box(black, [-0.287, 0.725, 0], [0.008, 0.004, 0.165], 0.002)
+  b.badge('FM   105.2', [-0.288, 0.701, 0], [0, 0.025, 0.106], false, '#171426', '#b0b2f3')
+  for (const side of sides) {
+    cylinder(trim, [-0.288, 0.698, side * 0.086], 0.014, 0.016, 'x')
+    ring(steel, [-0.279, 0.698, side * 0.086], 0.013, 0.001, 'x')
+    for (let i = 0; i < 3; i++)
+      box(fascia, [-0.288, 0.675, side * (0.038 + 0.025 * i)], [0.008, 0.01, 0.02], 0.003)
+  }
+  box(black, [-0.296, 0.576, 0], [0.043, 0.074, 0.233], 0.016)
+  for (let i = -1; i <= 1; i++) {
+    const z = i * 0.073
+    ring(steel, [-0.271, 0.579, z], 0.025, 0.0018, 'x')
+    cylinder(trim, [-0.269, 0.579, z], 0.019, 0.014, 'x')
+    box(i === 1 ? red : pale, [-0.26, 0.591, z], [0.004, 0.009, 0.0025], 0.001)
+  }
+  box(fascia, [-0.366, 0.73, -0.39], [0.027, 0.023, 0.42], 0.006)
+  box(black, [-0.374, 0.63, -0.399], [0.069, 0.155, 0.471], 0.024)
+  box(trim, [-0.338, 0.628, -0.399], [0.021, 0.138, 0.451], 0.014)
+  box(fascia, [-0.325, 0.663, -0.398], [0.012, 0.02, 0.088], 0.006)
+}
+
+function golfSteeringHub(b: Builder, wheel: (depth: number, height: number, width: number) => Point, tilt: number) {
+  const { box, cylinder, ring, pipe, leather, trim, black, chrome } = b
+  for (const side of sides) {
+    box(leather, wheel(-0.002, 0.006, 0.119 * side), [0.054, 0.06, 0.109], 0.02, [0, 0, tilt])
+    pipe(black, 0.012, [
+      wheel(-0.074, -0.018, 0), wheel(-0.078, 0.02, 0.095 * side), wheel(-0.09, 0.04, 0.166 * side),
+    ])
+    cylinder(trim, wheel(-0.09, 0.04, 0.159 * side), 0.016, 0.056, 'z')
+  }
+  box(leather, wheel(-0.004, -0.122, 0), [0.047, 0.097, 0.052], 0.021, [0, 0, tilt])
+  b.grid(leather, 44, 28, (u, v) => {
+    const a = u * 2 * Math.PI
+    const latitude = (v - 0.5) * Math.PI
+    const h = Math.sin(a) * Math.cos(latitude)
+    const w = Math.cos(a) * Math.cos(latitude) * (0.094 + 0.017 * h)
+    return wheel(0.048 * Math.sin(latitude), -0.014 + 0.087 * h, w)
+  })
+  cylinder(black, wheel(0.048, 0, 0), 0.028, 0.008, 'x').rotation.z = tilt + Math.PI / 2
+  ring(chrome, wheel(0.053, 0, 0), 0.026, 0.0017, 'x').rotation.set(0, Math.PI / 2, tilt, 'ZYX')
+  golfEmblem(b, (u, v) => wheel(0.054, v, -u), 0.027)
+}
+
+export function cabin(b: Builder, variant: boolean | 'golf' = false) {
+  const c3 = variant === true
+  const golf = variant === 'golf'
   const blue = paint('#1278b6'),
     { part, box, oval, cylinder, ring, pipe, body, alloy, chrome, trim, black, steel, fabric, red, pale } = b
   part(
@@ -362,7 +459,9 @@ export function cabin(b: Builder, c3 = false) {
     'bt#page=29',
     [-0.25, 0.56, 0],
   )
-  if (c3) {
+  if (golf) {
+    golfDashboard(b)
+  } else if (c3) {
     c3Dashboard(b)
   } else {
     box(trim, [-0.568, 0.748, 0], [0.412, 0.249, 1.526], 0.093)
@@ -493,7 +592,7 @@ export function cabin(b: Builder, c3 = false) {
     box(black, [-0.32, 0.314, 0.397 * e], [0.703, 0.032, 0.56], 0.016)
     box(trim, [-0.482, 0.489, 0.741 * e], [0.496, 0.36, 0.047], 0.022)
   }
-  if (!c3) {
+  if (!c3 && !golf) {
     box(black, [-0.387, 0.617, -0.411], [0.075, 0.163, 0.49], 0.028)
     box(trim, [-0.349, 0.617, -0.411], [0.018, 0.15, 0.473])
     box(black, [-0.34, 0.655, -0.411], [0.008, 0.035, 0.093], 0.004)
@@ -506,7 +605,7 @@ export function cabin(b: Builder, c3 = false) {
   ])
   box(black, [-0.304, 1.238, 0], [0.043, 0.082, 0.251], 0.016)
   box(steel, [-0.28, 1.238, 0], [0.009, 0.069, 0.235], 0.004)
-  if (!c3) for (let e = -1; e <= 1; e++) cylinder(trim, [-0.303, 0.599, e * 0.075], 0.029, 0.026, 'x')
+  if (!c3 && !golf) for (let e = -1; e <= 1; e++) cylinder(trim, [-0.303, 0.599, e * 0.075], 0.029, 0.026, 'x')
   part(
     'Wnętrze',
     'Kierownica i kolumna',
@@ -517,15 +616,17 @@ export function cabin(b: Builder, c3 = false) {
   const columnTilt = 0.39
   function wheel(e: number, t: number, n: number): Point {
     return [
-      -0.188 + e * Math.cos(columnTilt) - t * Math.sin(columnTilt),
-      0.759 + e * Math.sin(columnTilt) + t * Math.cos(columnTilt),
+      (golf ? -0.128 : -0.188) + e * Math.cos(columnTilt) - t * Math.sin(columnTilt),
+      (golf ? 0.799 : 0.759) + e * Math.sin(columnTilt) + t * Math.cos(columnTilt),
       0.387 + n,
     ]
   }
 
   ring(b.leather, wheel(0, 0, 0), 0.17, 0.0175, 'x').rotation.set(0, Math.PI / 2, columnTilt, 'ZYX')
   pipe(black, 0.037, [[-0.484, 0.609, 0.387], wheel(-0.027, 0, 0)])
-  if (c3) {
+  if (golf) {
+    golfSteeringHub(b, wheel, columnTilt)
+  } else if (c3) {
     c3SteeringHub(b, wheel, columnTilt)
   } else {
     for (const t of sides) {
@@ -615,7 +716,9 @@ export function cabin(b: Builder, c3 = false) {
   part(
     'Wnętrze',
     'Konsola i dźwignia biegów',
-    'Dźwignia umożliwia wybór przełożenia skrzyni. Obok znajduje się hamulec postojowy.',
+    golf
+      ? 'Dźwignia obsługuje pięć biegów i wsteczny. Aby włączyć wsteczny, wciska się gałkę, przesuwa ją w lewo i do przodu.'
+      : 'Dźwignia umożliwia wybór przełożenia skrzyni. Obok znajduje się hamulec postojowy.',
     'bt',
     [0.134, 0.413, 0.083],
   )
@@ -628,6 +731,7 @@ export function cabin(b: Builder, c3 = false) {
   cylinder(trim, [-0.245, 0.492, 0.073], 0.014, 0.013, 'x')
   b.badge('12V', [-0.238, 0.492, 0.073], [0, 0.009, 0.017], false, '#232427', '#dbd9d4')
   box(black, [-0.096, 0.441, 0], [0.18, 0.015, 0.155])
+  if (golf) box(alloy, [-0.096, 0.443, 0], [0.165, 0.015, 0.151], 0.029)
   b.grid(b.leather, 56, 28, (e, t) => {
     const n = e * Math.PI * 2,
       r =
@@ -641,7 +745,7 @@ export function cabin(b: Builder, c3 = false) {
   ring(steel, [-0.096, 0.623, 0], 0.022, 0.001, 'y')
   for (const t of sides)
     b.badge(
-      t > 0 ? '1  3  5' : '2  4  R',
+      golf ? (t > 0 ? 'R  1  3  5' : '     2  4   ') : (t > 0 ? '1  3  5' : '2  4  R'),
       [-0.096 - 0.008 * t, 0.624, 0],
       [0, 0.01, 0.033],
       false,
@@ -650,13 +754,14 @@ export function cabin(b: Builder, c3 = false) {
       true,
     )
   box(steel, [-0.096, 0.624, 0], [0.001, 0.001, 0.026], 0)
-  for (const e of [-0.013, 0, 0.013]) box(steel, [-0.096, 0.624, e], [0.008, 0.001, 0.001], 0)
+  for (const e of golf ? [-0.011, -0.003, 0.005, 0.013] : [-0.013, 0, 0.013])
+    box(steel, [-0.096, 0.624, e], [0.008, 0.001, 0.001], 0)
   cylinder(steel, [-0.096, 0.514, 0], 0.011, 0.124)
   oval(trim, [-0.096, 0.582, 0], [0.036, 0.042, 0.034])
   box(black, [0.15, 0.473, 0.048], [0.244, 0.034, 0.037], 0.014, [0, 0, -0.21])
-  const seatFabric = c3 ? fabric.clone() : fabric
-  if (c3) {
-    seatFabric.color.set('#666970')
+  const seatFabric = c3 || golf ? fabric.clone() : fabric
+  if (c3 || golf) {
+    seatFabric.color.set(golf ? '#383b42' : '#666970')
     seatFabric.onBeforeCompile = fabric.onBeforeCompile
     seatFabric.customProgramCacheKey = fabric.customProgramCacheKey
   }
@@ -693,7 +798,12 @@ export function cabin(b: Builder, c3 = false) {
         [0.227, 0.994, t],
       ])
     }
-    if (c3) {
+    if (golf) {
+      box(seatFabric, [0.35, 1.17, o], [0.123, 0.158, 0.248], 0.05, [0, 0, -0.1])
+      const centreCloth = paint('#52555c', 0.91, 0)
+      box(centreCloth, [-0.006, 0.539, o], [0.382, 0.023, 0.25], 0.011)
+      box(centreCloth, [0.216, 0.788, o], [0.022, 0.451, 0.246], 0.011, [0, 0, -0.175])
+    } else if (c3) {
       box(seatFabric, [0.352, 1.177, o], [0.134, 0.174, 0.255], 0.064, [0, 0, -0.10])
     } else {
       // The early N16's padded front head restraints have a rounded opening.
@@ -726,7 +836,11 @@ export function cabin(b: Builder, c3 = false) {
   )
   box(seatFabric, [0.873, 0.502, 0], [0.514, 0.212, 1.353], 0.095)
   box(seatFabric, [1.133, 0.784, 0], [0.172, 0.592, 1.31], 0.064, [0, 0, -0.253])
-  for (const e of sides) box(c3 ? seatFabric : trim, [1.216, 1.102, e * 0.404], [0.157, 0.159, 0.287], 0.056)
+  for (const e of sides) box(c3 || golf ? seatFabric : trim, [1.216, 1.102, e * 0.404], [0.157, 0.159, 0.287], 0.056)
+  if (golf) {
+    box(seatFabric, [1.194, 1.089, 0], [0.139, 0.135, 0.217], 0.047)
+    pipe(trim, 0.004, [[1.112, 0.563, -0.178], [1.042, 0.809, -0.178], [1.01, 1.046, -0.178]], 12)
+  }
   part(
     'Wnętrze',
     'Półka bagażnika',

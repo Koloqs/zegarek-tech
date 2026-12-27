@@ -5,7 +5,7 @@ import { cylinderState, rodLength } from './cycle.ts'
 
 const tones = ['#3c9bde', '#eda938', '#e33e22', '#727786']
 
-function mechanism(canvas: HTMLCanvasElement) {
+function mechanism(canvas: HTMLCanvasElement, sparkIgnition: boolean) {
   const scene = new T.Scene()
   const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true })
   const camera = new T.PerspectiveCamera(29, 1, 5, 3900)
@@ -18,7 +18,8 @@ function mechanism(canvas: HTMLCanvasElement) {
   const aluminium = mat('#bac3cd'),
     iron = mat('#4b5560'),
     dark = mat('#202733'),
-    bronze = mat('#ac7e45')
+    bronze = mat('#ac7e45'),
+    ceramic = mat('#f3eee6')
   const light = new T.DirectionalLight('#fff8e6', 2.45)
   light.position.set(-4, 7, 3)
   scene.add(light, new T.HemisphereLight('#fff', '#b3c2db', 2.05))
@@ -78,7 +79,13 @@ function mechanism(canvas: HTMLCanvasElement) {
       cylinder(group, iron, 4, 43, 0, 253, 0)
       return group
     })
-    cylinder(scene, bronze, 7, 37, 0, 252, z)
+    if (sparkIgnition) {
+      cylinder(scene, ceramic, 6, 25, 0, 258, z)
+      cylinder(scene, iron, 9, 10, 0, 241, z)
+      cylinder(scene, aluminium, 2, 6, 0, 233, z)
+    } else {
+      cylinder(scene, bronze, 7, 37, 0, 252, z)
+    }
     return { piston, rod, bearing, gas, valves }
   })
   let angle = 0,
@@ -156,7 +163,11 @@ function mechanism(canvas: HTMLCanvasElement) {
   }
 }
 
-export default function Cycle3D({ step, running }: { step: number; running: boolean }) {
+export default function Cycle3D({ step, running, sparkIgnition }: {
+  step: number
+  running: boolean
+  sparkIgnition: boolean
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [unavailable, setUnavailable] = useState(false)
   const api = useRef<ReturnType<typeof mechanism> | null>(null)
@@ -165,10 +176,10 @@ export default function Cycle3D({ step, running }: { step: number; running: bool
       setUnavailable(true)
       return
     }
-    const current = mechanism(ref.current!)
+    const current = mechanism(ref.current!, sparkIgnition)
     api.current = current
     return () => current.dispose()
-  }, [])
+  }, [sparkIgnition])
   useEffect(() => api.current?.set(step, running), [step, running])
   if (unavailable)
     return <p>Do obejrzenia obrotu wału potrzebny jest WebGL 2. Możesz nadal przeglądać opisy suwów.</p>

@@ -32,17 +32,21 @@ import { systems, type System, type Joint } from './model.ts'
 import { viewer, views, type Viewer, type View, type Settings } from './viewer.ts'
 import { specs, interior, chapter, publications, matchQuery, sourceName } from './sources.ts'
 import Lessons from './Lessons.tsx'
-import { c3Origins, c3Specs, dieselGuide, isC3, vehicle, vehicleName } from './vehicle.ts'
+import { c3Origins, c3Specs, dieselGuide, golfHistory, isC3, isGolf, petrolGuide, vehicle, vehicleName, vehicles } from './vehicle.ts'
 
 function VehicleSwitch() {
   return (
     <div className="vehicleSwitch" role="group" aria-label="Wybór samochodu">
-      <a href={location.pathname} aria-current={isC3 ? undefined : 'page'} aria-label="Nissan Almera N16">
-        Almera
-      </a>
-      <a href="?car=c3" aria-current={isC3 ? 'page' : undefined} aria-label="Citroën C3">
-        Citroën C3
-      </a>
+      {Object.values(vehicles).map(({ asset, name, generation, label }) => (
+        <a
+          key={asset}
+          href={asset === 'almera' ? location.pathname : '?car=' + asset}
+          aria-current={vehicle.asset === asset ? 'page' : undefined}
+          aria-label={asset === 'c3' ? name : name + ' ' + generation}
+        >
+          {label}
+        </a>
+      ))}
     </div>
   )
 }
@@ -107,7 +111,7 @@ function Thumbnail({ index }: { index: number }) {
     <span
       aria-hidden="true"
       className="thumb"
-      style={{ backgroundImage: isC3 ? "url('./c3-catalog.png')" : undefined, backgroundPosition: (index % 2) * 100 + '% ' + (Math.floor(index / 2) * 100) / 3 + '%' }}
+      style={{ backgroundImage: vehicle.asset === 'almera' ? undefined : `url('./${vehicle.asset}-catalog.png')`, backgroundPosition: (index % 2) * 100 + '% ' + (Math.floor(index / 2) * 100) / 3 + '%' }}
     />
   )
 }
@@ -115,13 +119,15 @@ function lessonFor(part: Viewer['parts'][number]) {
   if (part.system === 'Napęd') return 2
   if (isC3 && part.name.startsWith('Bęben hamulcowy')) return
   if (part.system === 'Hamulce') return 4
+  if (isGolf && part.name === 'Listwa MPI i wtryskiwacze') return 0
   if (part.system !== 'Silnik') return
   if (/cieczy|chłodnic|Termostat|wyrównawczy/.test(part.name)) return 3
-  if (/Turbosprężarka|Kolektor|powietrza/.test(part.name)) return 1
+  if (!isGolf && /Turbosprężarka|Kolektor|powietrza/.test(part.name)) return 1
   if (/Tłok|Wał|Głowica|Blok|Wtryskiwacze/.test(part.name)) return 0
+  if (isGolf && part.name === 'Świece zapłonowe') return 0
 }
 function confidence(part: Viewer['parts'][number]) {
-  if (isC3) return 'Odwzorowanie poglądowe · kształt i położenie detali są przybliżone.'
+  if (isC3 || isGolf) return 'Odwzorowanie poglądowe · kształt i położenie detali są przybliżone.'
   if (part.system === 'Nadwozie') return 'Średnia · proporcje na podstawie zdjęć.'
   if (part.system === 'Wnętrze') return 'Niska · wyposażenie dobrano orientacyjnie.'
   if (/Przewody|Wiązka|Pasek|Łańcuchy|Wałki|wydechowa/.test(part.name))
@@ -133,7 +139,11 @@ const frames = [
     id: 'studio',
     label: 'Nadwozie',
     view: 'Perspektywa',
-    alt: isC3 ? 'Citroën C3 I w widoku trzy czwarte od przodu' : 'Biała Almera N16 widziana od przodu i od strony kierowcy',
+    alt: isGolf
+      ? 'Granatowy Volkswagen Golf V Tour widziany od tyłu i z prawej strony'
+      : isC3
+        ? 'Citroën C3 I w widoku trzy czwarte od przodu'
+        : 'Biała Almera N16 widziana od przodu i od strony kierowcy',
   },
   {
     id: 'cabin',
@@ -153,6 +163,12 @@ const frames = [
     view: 'Podwozie',
     alt: 'Widok od spodu na zawieszenie, osłonę termiczną, wydech i zbiornik paliwa',
   },
+  ...(isC3 ? [{
+    id: 'rear',
+    label: 'Tył',
+    view: 'Tył',
+    alt: 'Citroën C3 I w widoku trzy czwarte od tyłu',
+  }] as const : []),
 ] as const
 
 type DialogName = 'Źródła i założenia' | 'Sterowanie' | 'Jak to działa' | 'Studio'
@@ -237,7 +253,7 @@ function Dialog({
             </div>
             <footer>
               <span aria-live="polite">
-                {isC3 ? 'Render 3D' : 'Render 3D · ' + (index ? '2240 × 1400' : '3200 × 2000')}
+                {isC3 || isGolf ? 'Render 3D' : 'Render 3D · ' + (index ? '2240 × 1400' : '3200 × 2000')}
                 <small>Rekonstrukcja przybliżona</small>
               </span>
               {inspect && (
@@ -270,6 +286,26 @@ function Dialog({
               otwierają panele nadwozia. Pojedyncze drzwi otworzysz w ich szczegółach.
             </p>
             <p>Po ustawieniu fokusu na modelu użyj strzałek, + i −. Klawisz R przywraca widok początkowy.</p>
+          </>
+        ) : isGolf ? (
+          <>
+            <h3>Przyjęty wariant</h3>
+            <p>
+              Volkswagen Golf V Tour z 2007 r. Granatowy, pięciodrzwiowy hatchback z przednim napędem
+              i pięciobiegową skrzynią ręczną. Benzynowy silnik 1.6 MPI ma moc 102 KM i pośredni
+              wtrysk paliwa do kanałów dolotowych.
+            </p>
+            <h3>Model edukacyjny</h3>
+            <p>
+              Geometria, wyposażenie kabiny i rozmieszczenie detali są przybliżone.
+              Do napraw użyj dokumentacji właściwej dla VIN.
+            </p>
+            <a href={golfHistory} target="_blank" rel="noreferrer">
+              Volkswagen Newsroom · Golf V <ArrowUpRight />
+            </a>
+            <a href={petrolGuide} target="_blank" rel="noreferrer">
+              U.S. DOE · działanie silnika benzynowego <ArrowUpRight />
+            </a>
           </>
         ) : isC3 ? (
           <>
@@ -457,20 +493,23 @@ export default function App() {
         fail('viewer')
       }
     }
-    async function loadC3() {
+    async function loadShell() {
       const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
       if (controller.signal.aborted) return
-      const url = new URL('./c3.glb', location.href)
+      const file = vehicle.asset + '.glb'
+      const url = new URL('./' + file, location.href)
       const response = await fetch(url, { signal: controller.signal })
-      if (!response.ok) throw new Error('Nie udało się pobrać c3.glb (' + response.status + ')')
+      if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
+        throw new Error('Nie udało się pobrać modelu ' + file + ' (' + response.status + ')')
       const data = await response.arrayBuffer()
       if (controller.signal.aborted) return
       const { scene } = await new GLTFLoader().parseAsync(data, new URL('.', url).href)
+      if (isGolf) scene.userData.vehicle = 'golf'
       if (controller.signal.aborted) disposeShell(scene)
       else start(scene)
     }
-    if (isC3)
-      void loadC3().catch((error: unknown) => {
+    if (isC3 || isGolf)
+      void loadShell().catch((error: unknown) => {
         if (controller.signal.aborted) return
         console.error(error)
         fail('asset')
@@ -547,7 +586,13 @@ export default function App() {
             ? 'Nie udało się wczytać modelu 3D. Odśwież stronę, aby spróbować ponownie.'
             : 'Nie udało się uruchomić modelu 3D. Sprawdź obsługę WebGL 2 i akcelerację sprzętową.'}
         </p>
-        {modal === 'Studio' && <Dialog name="Studio" close={closeDialog} topic={topic} show={browse} />}
+        {isGolf && (
+          <div className="stillLinks">
+            <button onClick={() => dialog('Jak to działa')}><PlayCircle /> Jak to działa</button>
+            <button onClick={() => dialog('Źródła i założenia')}><BookOpen /> Źródła</button>
+          </div>
+        )}
+        {modal && <Dialog name={modal} close={closeDialog} topic={topic} show={browse} />}
       </main>
     )
   const sidebar = (
@@ -637,11 +682,11 @@ export default function App() {
               )}
               <h4>Pewność odwzorowania</h4>
               <p>{confidence(active)}</p>
-              <h4>{isC3 ? 'Dane samochodu' : 'Źródło'}</h4>
-              <a target="_blank" rel="noreferrer" href={isC3 ? c3Specs : chapter(active.source)}>
-                {isC3 ? 'Auto-Data · dane Citroëna C3 1.4 HDi' : 'N16 · ' + sourceName(active.source)} <ArrowUpRight />
+              <h4>{isC3 || isGolf ? 'Dane samochodu' : 'Źródło'}</h4>
+              <a target="_blank" rel="noreferrer" href={isGolf ? golfHistory : isC3 ? c3Specs : chapter(active.source)}>
+                {isGolf ? 'Volkswagen Newsroom · Golf V' : isC3 ? 'Auto-Data · dane Citroëna C3 1.4 HDi' : 'N16 · ' + sourceName(active.source)} <ArrowUpRight />
               </a>
-              {active.system === 'Nadwozie' && (
+              {active.system === 'Nadwozie' && !isGolf && (
                 <a target="_blank" rel="noreferrer" href={isC3 ? c3Origins : specs}>
                   Zdjęcia nadwozia <ArrowUpRight />
                 </a>
@@ -766,7 +811,7 @@ export default function App() {
           }
         >
           <canvas
-            aria-label={isC3 ? 'Interaktywny model 3D Citroëna C3' : 'Interaktywny model 3D Almery'}
+            aria-label={isGolf ? 'Interaktywny model 3D Volkswagena Golfa V' : isC3 ? 'Interaktywny model 3D Citroëna C3' : 'Interaktywny model 3D Almery'}
             tabIndex={0}
             onPointerDown={() => spin(false)}
             onWheel={() => spin(false)}
@@ -792,7 +837,7 @@ export default function App() {
             <p>
               {system || isolated ? vehicleName : vehicle.years}
               <i />
-              {vehicle.engine}
+              <span className="engineLabel">{vehicle.engine}{isGolf && ' · benzyna'}</span>
               <i />
               {vehicle.power}
               <i />5 drzwi

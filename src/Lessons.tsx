@@ -3,7 +3,7 @@ import { ArrowUpRight, Pause, Play, Box } from 'lucide-react'
 import { chapter } from './sources.ts'
 import Cycle3D from './Cycle3D.tsx'
 import { ratios, finalDrive, wheelSpeed } from './transmission.ts'
-import { c3Specs, dieselGuide, isC3 } from './vehicle.ts'
+import { c3Specs, dieselGuide, golfHistory, isC3, isGolf, petrolGuide } from './vehicle.ts'
 import './lessons.css'
 
 const lessons = [
@@ -99,8 +99,28 @@ const c3Facts = [
   'Schemat pokazuje duży obieg cieczy po otwarciu termostatu. Kształt przewodów jest umowny.',
   'Z przodu C3 1.4 HDi ma hamulce tarczowe, a z tyłu bębnowe. Schemat pokazuje docisk klocków do tarczy.',
 ]
-const gearRatios = isC3 ? [3.5, 2, 1.4, 1, 0.8] : ratios
-const axleRatio = isC3 ? 4 : finalDrive
+const golfCycle = {
+  name: 'Benzyna',
+  part: 'Tłok i korbowód 1',
+  source: petrolGuide,
+  facts: 'Czterocylindrowy silnik 1.6 MPI ma pośredni wtrysk benzyny. Każdy cylinder ma własny wtryskiwacz w kanale dolotowym.',
+  phases: [
+    ['Dolot', 'Wtryskiwacz podaje benzynę do kanału dolotowego. Opadający tłok zasysa mieszankę przez otwarty zawór.'],
+    ['Sprężanie', 'Tłok idzie w górę i spręża mieszankę. Oba zawory są zamknięte.'],
+    ['Praca', 'Pod koniec sprężania iskra świecy zapala mieszankę. Rozprężające się gazy pchają tłok w dół.'],
+    ['Wydech', 'Otwiera się zawór wydechowy, a tłok wypycha spaliny do układu wydechowego.'],
+  ],
+}
+const golfFacts = [
+  golfCycle.facts,
+  '',
+  'Pięciobiegowa skrzynia ręczna przekazuje napęd na przednią oś. Obliczenie niżej używa przykładowych przełożeń.',
+  'Po otwarciu termostatu płyn przepływa przez chłodnicę. Wentylator wspomaga przepływ powietrza przy małej prędkości.',
+  'Golf V ma hamulce tarczowe na obu osiach. Schemat pokazuje docisk klocków do tarczy.',
+]
+const exampleRatios = isC3 || isGolf
+const gearRatios = exampleRatios ? [3.5, 2, 1.4, 1, 0.8] : ratios
+const axleRatio = exampleRatios ? 4 : finalDrive
 const red = '#d92730',
   blue = '#2175bb',
   dark = '#343e50'
@@ -136,7 +156,7 @@ function Transmission({ gear, setGear }: { gear: number; setGear: (gear: number)
       </div>
       <p aria-live="polite">
         Przy 2000 obr./min silnika koła wykonują około{' '}
-        <strong>{Math.round(isC3 ? 2000 / (gearRatios[gear - 1] * axleRatio) : wheelSpeed(2000, gear))} obr./min</strong>.
+        <strong>{Math.round(exampleRatios ? 2000 / (gearRatios[gear - 1] * axleRatio) : wheelSpeed(2000, gear))} obr./min</strong>.
       </p>
       <small>
         Przełożenie biegu {pl(gearRatios[gear - 1])} × przekładnia główna {pl(axleRatio)}
@@ -210,7 +230,7 @@ function Diagram({ topic, step, gear }: { topic: number; step: number; gear: num
               d={'M327 ' + (y + 13) + 'h75'}
               className="flow"
               stroke="white"
-              style={{ animationDuration: ratios[gear - 1] * 0.54 + 's' }}
+              style={{ animationDuration: gearRatios[gear - 1] * 0.54 + 's' }}
             />
           </g>
         ))}
@@ -293,12 +313,12 @@ export default function Lessons({
   const [gear, setGear] = useState(1)
   const [step, go] = useState(0)
   const [running, play] = useState(false)
-  const lesson = lessons[topic]
+  const lesson = isGolf && topic === 0 ? golfCycle : lessons[topic]
   const count = lesson.phases.length
   return (
     <div className={'lesson ' + (running ? 'playing' : '')}>
       <div className="topics">
-        {lessons.map(({ name }, i) => (
+        {lessons.map(({ name }, i) => isGolf && i === 1 ? null : (
           <button
             key={name}
             aria-pressed={i === topic}
@@ -308,12 +328,12 @@ export default function Lessons({
               play(false)
             }}
           >
-            {name}
+            {isGolf && i === 0 ? golfCycle.name : name}
           </button>
         ))}
       </div>
       {topic === 0 ? (
-        <Cycle3D step={step} running={running} />
+        <Cycle3D step={step} running={running} sparkIgnition={isGolf} />
       ) : (
         <svg className="diagram" viewBox="0 0 460 185" aria-label={'Schemat poglądowy · ' + lesson.name}>
           <Diagram topic={topic} step={step} gear={gear} />
@@ -345,19 +365,25 @@ export default function Lessons({
       <p>{lesson.phases[step][1]}</p>
       {topic === 2 && <Transmission gear={gear} setGear={setGear} />}
       <p>
-        <strong>{isC3 ? 'Citroën C3 I · ' : 'Almera N16 · '}</strong>
-        {isC3 ? c3Facts[topic] : lesson.facts}
+        <strong>{isGolf ? 'Golf V Tour · ' : isC3 ? 'Citroën C3 I · ' : 'Almera N16 · '}</strong>
+        {isGolf ? golfFacts[topic] : isC3 ? c3Facts[topic] : lesson.facts}
       </p>
       <a
-        href={isC3 ? (topic === 0 || topic === 1 ? dieselGuide : c3Specs) : chapter(lesson.source)}
+        href={
+          isGolf ? (topic === 0 ? petrolGuide : golfHistory)
+            : isC3 ? (topic === 0 || topic === 1 ? dieselGuide : c3Specs)
+            : chapter(lesson.source)
+        }
         target="_blank"
         rel="noreferrer"
       >
-        {isC3
+        {isGolf
+          ? (topic === 0 ? 'U.S. DOE · działanie silnika benzynowego' : 'Volkswagen Newsroom · Golf V')
+          : isC3
           ? (topic === 0 || topic === 1 ? 'U.S. DOE · działanie diesla' : 'Auto-Data · dane C3 1.4 HDi')
           : 'Instrukcja N16 · ' + lesson.source.split('#')[0].toUpperCase()} <ArrowUpRight />
       </a>
-      {(!isC3 || parts.includes(lesson.part)) && (
+      {(!(isC3 || isGolf) || parts.includes(lesson.part)) && (
         <button className="secondary" onClick={() => show(lesson.part)}>
           <Box />
           Zobacz w 3D

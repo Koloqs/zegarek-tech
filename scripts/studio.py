@@ -13,7 +13,7 @@ args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 view = args[0] if args else "studio"
 width = int(args[1]) if len(args) > 1 else 1120
 samples = int(args[2]) if len(args) > 2 else 12
-car = "C3" if view.lower().startswith("c3") else "Almera"
+car = "Golf" if view.lower().startswith("golf") else "C3" if view.lower().startswith("c3") else "Almera"
 scene = bpy.context.scene
 if bpy.app.background or "Maska" not in scene.objects:
     if not bpy.app.background:
@@ -130,6 +130,8 @@ presets = {
     "amber": ((0.99, 0.224, 0.018), 0.23, 0.18, 0.7),
     "red": ((0.39, 0.012, 0.008), 0.235, 0.12, 0.43),
 }
+if car == "Golf":
+    presets["body"] = ((0.008, 0.014, 0.084), 0.22, 0.46, 0.98, 0.000025)
 if car == "C3":
     presets["body"] = ((0.008, 0.13, 0.43), 0.25, 0.46, 0.98, 0.000025)
 shared = {}
@@ -143,7 +145,7 @@ for obj in list(scene.objects):
     elif key in presets:
         finish(m, *presets[key])
         shared[key] = m
-    elif key == "glass":
+    elif key in {"glass", "Solar blue automotive glass", "Smoked heated glass", "Neutral smoke solar glass"}:
         pane(m)
         shared[key] = m
     else:
@@ -201,7 +203,7 @@ for tire in list(scene.objects):
         continue
     center = tire.matrix_world @ (sum((Vector(c) for c in tire.bound_box), Vector()) / 8)
     side = 1 if center.y > 0 else -1
-    text = "175/65 R14" if car == "C3" else "185/65 R15"
+    text = "" if car == "Golf" else "175/65 R14" if car == "C3" else "185/65 R15"
     for i, letter in enumerate(text):
         if letter == " ":
             continue
@@ -327,6 +329,22 @@ cam.location = (-7.33, -7.05, 2.42)
 cam.data.lens = 80
 cam.data.clip_start = 0.01
 aim(cam, (-0.155, 0, 0.68))
+rear_view = view.endswith("rear") or (car == "Golf" and view.endswith("studio"))
+if rear_view:
+    # Turn the seamless backdrop around so it stays behind the vehicle.
+    scene.objects["Studio floor"].rotation_euler.z += math.pi
+    # The front bounce panel intersects the reversed cyclorama.
+    scene.objects["Bounce • chrome"].hide_render = True
+    light("Rear sweep", (-1.6, -1.5, 3.1), (4.5, 2.0), 470, (-4.2, -4.7, 1.8))
+    light("Tailgate fill", (4.8, 1.6, 2.9), (2.1, 3.6), 238, (1.55, 0, .66))
+if car == "Golf" and rear_view:
+    cam.location = (4.39, 4.65, 2.45)
+    cam.data.lens = 45
+    aim(cam, (0.39, 0, 0.66))
+    silk("Rear rim", (2.95, 4.1, 3.55), (5.0, .85), 4.0, (.7, 0, 1.16))
+elif view.endswith("rear"):
+    cam.location = (6.6, 6.9, 2.55)
+    aim(cam, (.12, 0, .7))
 # Inspection shots use the same car and hinges as the hero image.
 if view.endswith("cabin"):
     scene.view_settings.exposure = 0.34

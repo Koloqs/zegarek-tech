@@ -1,6 +1,8 @@
 // oxlint-disable-next-line no-unused-expressions -- invoked through Playwright CLI
 async (page) => {
-  const url = new URL('?car=c3', page.url()).href
+  const golf = new URL(page.url()).searchParams.get('car') === 'golf'
+  const asset = golf ? 'golf' : 'c3'
+  const url = new URL('?car=' + asset, page.url()).href
   const errors = []
   const check = (ok, label) => {
     if (!ok) throw new Error(label)
@@ -11,10 +13,10 @@ async (page) => {
   await page.goto(url)
   await page.locator('.catalogHead small').filter({ hasText: /^[1-9]\d+$/ }).waitFor({ timeout: 15000 })
   const count = Number(await page.locator('.catalogHead small').innerText())
-  check(count >= 90, 'Brak części C3')
+  check(count >= 90, 'Brak części ' + asset)
   const camera = page.getByRole('combobox')
   const views = await camera.locator('option').allTextContents()
-  check(views.length === 8, 'Kamery C3')
+  check(views.length === 8, 'Kamery ' + asset)
   for (const label of views) {
     await camera.selectOption({ label })
     await page.waitForTimeout(1000)
@@ -27,24 +29,35 @@ async (page) => {
   await action(page, 'Studio').click()
   const dialog = page.getByRole('dialog')
   const images = []
-  for (const label of ['Nadwozie', 'Kabina', 'Silnik', 'Podwozie']) {
+  const frames = ['Nadwozie', 'Kabina', 'Silnik', 'Podwozie']
+  if (!golf) frames.push('Tył')
+  for (const label of frames) {
     await action(dialog, label).click()
     const src = await dialog.locator('img').evaluate(async (img) => {
       await img.decode()
       return img.currentSrc
     })
-    check(src.includes('/c3-') && !images.includes(src), label)
+    check(src.includes('/' + asset + '-') && !images.includes(src), label)
     images.push(src)
   }
   await page.keyboard.press('Escape')
-  await page.getByRole('textbox').fill('hamulec tył')
-  await page.locator('.partRow').filter({ hasText: 'Bęben' }).first().click()
+  if (golf) {
+    await page.getByRole('textbox').fill('listwa mpi')
+    await page.locator('.partRow').filter({ hasText: 'Listwa MPI' }).click()
+    await action(page, 'Zasada działania').click()
+    await page.getByRole('dialog').getByText(/pośredni wtrysk benzyny/).waitFor({ timeout: 5000 })
+    await page.goto(url)
+    await page.locator('.loading').waitFor({ state: 'hidden' })
+  }
+  const expectedPart = golf ? 'Świece zapłonowe' : 'Bęben'
+  await page.getByRole('textbox').fill(golf ? 'swiece zaplonowe' : 'hamulec tył')
+  await page.locator('.partRow').filter({ hasText: expectedPart }).first().click()
   check(
     await page
       .locator('.details h2')
       .innerText()
-      .then((s) => s.includes('Bęben')),
-    'Bęben',
+      .then((s) => s.includes(expectedPart)),
+    expectedPart,
   )
   const mobile = await page
     .context()

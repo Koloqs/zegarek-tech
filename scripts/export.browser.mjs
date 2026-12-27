@@ -2,14 +2,16 @@
 async (page) => {
   await page.waitForLoadState('networkidle')
   const download = page.waitForEvent('download', { timeout: 60000 })
-  const car = new URL(page.url()).searchParams.get('car') === 'c3' ? 'C3' : 'Almera'
+  const key = new URL(page.url()).searchParams.get('car')
+  const car = key === 'golf' ? 'Golf' : key === 'c3' ? 'C3' : 'Almera'
   const count = await page.evaluate(async (vehicle) => {
     const { GLTFExporter } = await import('/node_modules/three/examples/jsm/exporters/GLTFExporter.js')
     const { assemble } = await import('/src/assembly.ts')
     let shell
-    if (vehicle === 'C3') {
+    if (vehicle !== 'Almera') {
       const { GLTFLoader } = await import('/node_modules/three/examples/jsm/loaders/GLTFLoader.js')
-      shell = (await new GLTFLoader().loadAsync('./c3.glb')).scene
+      shell = (await new GLTFLoader().loadAsync('./' + vehicle.toLowerCase() + '.glb')).scene
+      shell.userData.vehicle = vehicle.toLowerCase()
     }
     const { root, parts, atlas } = assemble(shell)
     for (const p of parts) {

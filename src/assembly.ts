@@ -4,6 +4,7 @@ import { bodywork } from './body.ts'
 import { chassis } from './chassis.ts'
 import { engine } from './engine.ts'
 import { cabin } from './cabin.ts'
+import { golfInterior, fitGolfParts } from './golfInterior.ts'
 import { c3Interior, fitMechanicalParts } from './c3Interior.ts'
 
 const panels: Record<string, [string, string, Point, Part['hinge']?]> = {
@@ -69,17 +70,22 @@ for (const axle of ['F', 'R'])
 // Bake Blender's nested transforms into each rigid panel, retaining its hinge.
 // The viewer expects one group of direct mesh children per selectable part.
 function shellParts(b: Builder, shell: T.Group) {
+  const golf = shell.userData.vehicle === 'golf'
+  const model = golf ? 'Golf V' : 'C3'
   shell.updateMatrixWorld(true)
   for (const key of Object.keys(panels).filter((key) => panels[key][3]))
-    if (!shell.children.some((node) => node.name === key)) throw new Error('C3: brak panelu ' + key)
+    if (!shell.children.some((node) => node.name === key)) throw new Error(model + ': brak panelu ' + key)
   for (const node of shell.children) {
     const pivot = node.getWorldPosition(new T.Vector3()).toArray()
     const [name, description, shift, hinge] = panels[node.name] ?? [
       node.name.replaceAll('_', ' '),
-      'Element nadwozia Citroëna C3 pierwszej generacji.',
+      'Element nadwozia modelu ' + model + '.',
       [0, 0.52, 0],
     ]
-    b.part('Nadwozie', name, description, 'bt', shift, pivot, hinge)
+    const info = golf && node.name === 'taillights'
+      ? 'Zewnętrzne sekcje lamp pozostają na błotnikach. Wewnętrzne unoszą się razem z klapą.'
+      : description
+    b.part('Nadwozie', name, info, golf ? 'golf' : 'bt', shift, pivot, hinge)
     node.traverse((obj) => {
       if (!(obj instanceof T.Mesh)) return
       const geometry = obj.geometry.clone().applyMatrix4(obj.matrixWorld)
@@ -87,7 +93,7 @@ function shellParts(b: Builder, shell: T.Group) {
         if (!['position', 'normal', 'uv'].includes(key)) geometry.deleteAttribute(key)
       if (!geometry.attributes.normal) geometry.computeVertexNormals()
       const m = obj.material
-      if (!(m instanceof T.MeshStandardMaterial)) throw new Error('C3: materiał ' + obj.name)
+      if (!(m instanceof T.MeshStandardMaterial)) throw new Error(model + ': materiał ' + obj.name)
       if (m.transparent) m.depthWrite = false
       b.mesh(geometry, m)
     })
@@ -104,12 +110,15 @@ export function assemble(shell?: T.Group, refresh?: () => void) {
     cabin(b)
     return b.finish()
   }
-  b.body.color.set('#1264ae')
-  c3Interior(b)
+  const golf = shell.userData.vehicle === 'golf'
+  b.body.color.set(golf ? '#132044' : '#1264ae')
+  if (golf) golfInterior(b)
+  else c3Interior(b)
   shellParts(b, shell)
   const result = b.finish()
   const mechanicalCount = result.parts.length - shell.children.length
-  fitMechanicalParts(result.parts.slice(0, mechanicalCount))
+  const fit = golf ? fitGolfParts : fitMechanicalParts
+  fit(result.parts.slice(0, mechanicalCount))
   // Match the Nissan catalog order without changing the order of render batches.
   result.parts.unshift(...result.parts.splice(mechanicalCount))
   return result
